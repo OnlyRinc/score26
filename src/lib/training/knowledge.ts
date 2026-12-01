@@ -63,7 +63,7 @@ export const TIPS: Tip[] = [
   { id: "format", topic: "plan", title: "Das Format üben, das du spielst", text: "Wer Best of 11 spielt, sollte auch elf Legs am Stück trainieren und nicht nur kurze Matches.", source: S.smithPrepared },
   // Scoring
   { id: "pro-rates", topic: "scoring", title: "Auch Profis treffen nicht immer", text: "Die 16 besten PDC-Spieler trafen 2019 die T20 in 41 % der Versuche, T19 in 42 %, T18 in 37 %. Doppel im Schnitt 40 %.", source: S.haugh, game: "priestley" },
-  { id: "aim", topic: "scoring", title: "Nicht jeder sollte auf T20 zielen", text: "Wer stark streut, macht im Schnitt mehr Punkte, wenn er weiter Richtung Mitte zielt. Die beste Zielstelle hängt von deiner eigenen Streuung ab.", source: S.tibshirani, game: "bull" },
+  { id: "aim", topic: "scoring", title: "Nicht jeder sollte auf T20 zielen", text: "Wer stark streut, macht im Schnitt mehr Punkte, wenn er weiter Richtung Mitte zielt. Die beste Zielstelle hängt von deiner eigenen Streuung ab.", source: S.tibshirani, game: "aimcheck" },
   { id: "first-dart", topic: "scoring", title: "Der erste Dart ist der schwerste", text: "Bei Profis trifft der erste Dart einer Aufnahme seltener als der zweite und dritte. Nimm dir für den ersten Dart bewusst Zeit.", source: S.haugh },
   { id: "switch", topic: "scoring", title: "Ausweichen üben", text: "Ist die T20 blockiert, wechsle auf T19 oder T18. Rob Cross beginnt bewusst auf der 18.", source: S.nicholsonBoard, game: "g167" },
   // Doppel & Finish

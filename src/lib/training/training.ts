@@ -30,6 +30,9 @@ export interface TrainingEvent {
   v: number;
   /** c121: geworfene Darts bei einem Checkout (1–3) */
   d?: number;
+  /** Ziel-Check: Position des Darts in mm, Mitte des Bulls = 0/0, y nach oben */
+  x?: number;
+  y?: number;
 }
 
 export interface Summary {

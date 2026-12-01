@@ -67,7 +67,7 @@ const ALTERNATIVE: Record<TrainingGame, TrainingGame> = {
   bobs27: "drund", drund: "fdouble", fdouble: "bobs27", atc: "drund", jdc: "bobs27",
   checkout: "catch40", catch40: "c121", c121: "checkout", c201: "catch40",
   d99: "g167", g167: "priestley", priestley: "d99", bull: "g167", halveit: "g167",
-  scoring: "countup", countup: "scoring",
+  scoring: "countup", countup: "scoring", aimcheck: "g167",
 };
 
 export const MIN_DARTS_FOR_STATS = 90;

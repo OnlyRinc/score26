@@ -2,8 +2,9 @@
 // Wie in training.ts: jeder Stand wird rein aus den Eingaben berechnet.
 import { evaluateVisit } from "../game/match";
 import type { Summary, TrainingEvent } from "./training";
+import { centerOf, estimateSpread, expectedScore } from "./aim";
 
-export type ExtraGame = "jdc" | "drund" | "fdouble" | "catch40" | "g167" | "priestley" | "halveit" | "bull" | "c201" | "countup";
+export type ExtraGame = "jdc" | "drund" | "fdouble" | "catch40" | "g167" | "priestley" | "halveit" | "bull" | "c201" | "countup" | "aimcheck";
 
 export interface JdcSettings { variant: "standard" }
 export interface DrundSettings { bull: boolean }
@@ -15,6 +16,7 @@ export interface HalveItSettings { start: number }
 export interface BullSettings { darts: number }
 export interface C201Settings { start: number }
 export interface CountupSettings { visits: number }
+export interface AimcheckSettings { darts: number }
 
 export type ExtraSettings =
   | { game: "jdc"; s: JdcSettings }
@@ -26,7 +28,8 @@ export type ExtraSettings =
   | { game: "halveit"; s: HalveItSettings }
   | { game: "bull"; s: BullSettings }
   | { game: "c201"; s: C201Settings }
-  | { game: "countup"; s: CountupSettings };
+  | { game: "countup"; s: CountupSettings }
+  | { game: "aimcheck"; s: AimcheckSettings };
 
 export const EXTRA_INFO: Record<ExtraGame, { name: string; short: string; desc: string }> = {
   jdc: { name: "JDC Challenge", short: "JDC", desc: "Test der Junior Darts Corporation: Shanghai 10–15, alle Doppel, Shanghai 15–20. Ergebnis mit Stufe." },
@@ -39,6 +42,7 @@ export const EXTRA_INFO: Record<ExtraGame, { name: string; short: string; desc: 
   bull: { name: "Bull-Training", short: "B", desc: "Alle Darts aufs Bull. Zählt Single-Bull und Bull getrennt." },
   c201: { name: "201 Challenge", short: "201", desc: "201 mit Doppel-Out in so wenig Darts wie möglich." },
   countup: { name: "Count-Up", short: "CU", desc: "8 Aufnahmen, jeder Punkt zählt. Maximal 1.440." },
+  aimcheck: { name: "Ziel-Check", short: "🎯", desc: "Wirf aufs Bull und tippe an, wo jeder Dart steckt. Danach zeigt die App, ob du besser auf T20 oder T19 zielst." },
 };
 
 export function extraDefaults(game: ExtraGame): ExtraSettings {
@@ -53,6 +57,7 @@ export function extraDefaults(game: ExtraGame): ExtraSettings {
     case "bull": return { game, s: { darts: 30 } };
     case "c201": return { game, s: { start: 201 } };
     case "countup": return { game, s: { visits: 8 } };
+    case "aimcheck": return { game, s: { darts: 50 } };
   }
 }
 
@@ -364,6 +369,38 @@ function summaryCountup(s: CountupSettings, ev: TrainingEvent[]): Summary {
   };
 }
 
+// ---------------- Ziel-Check ----------------
+export interface AimcheckState { thrown: number; points: { x: number; y: number }[]; finished: boolean }
+export function computeAimcheck(s: AimcheckSettings, events: TrainingEvent[]): AimcheckState {
+  const points = events.slice(0, s.darts).map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }));
+  return { thrown: points.length, points, finished: points.length >= s.darts };
+}
+/** Schnelle Auswertung nur für T20, T19 und Bull (die Wärmekarte rechnet die Ergebnisseite) */
+export function aimQuick(points: { x: number; y: number }[]) {
+  const sp = estimateSpread(points);
+  const t20 = centerOf(20, 3), t19 = centerOf(19, 3);
+  const opts = [
+    { name: "T20", e: expectedScore(t20.x, t20.y, sp.sigma) },
+    { name: "T19", e: expectedScore(t19.x, t19.y, sp.sigma) },
+    { name: "Bull", e: expectedScore(0, 0, sp.sigma) },
+  ].sort((a, b) => b.e - a.e);
+  return { spread: sp, best: opts[0], opts };
+}
+function summaryAimcheck(s: AimcheckSettings, ev: TrainingEvent[]): Summary {
+  const st = computeAimcheck(s, ev);
+  const q = aimQuick(st.points);
+  const avg = q.best.e * 3;
+  return {
+    finished: st.finished, score: Math.round(avg * 10) / 10, scoreLabel: `Ziel ${q.best.name} · Ø ${avg.toFixed(1)}`, higherIsBetter: true,
+    details: [
+      ["Bestes Ziel", q.best.name],
+      ["Erwarteter Average", q.opts.map((o) => `${o.name} ${(o.e * 3).toFixed(1)}`).join(" · ")],
+      ["Streuung", `${q.spread.sigma.toFixed(1)} mm`],
+      ["Abweichung im Schnitt", `${Math.abs(q.spread.biasX).toFixed(0)} mm ${q.spread.biasX >= 0 ? "rechts" : "links"}, ${Math.abs(q.spread.biasY).toFixed(0)} mm ${q.spread.biasY >= 0 ? "hoch" : "tief"}`],
+    ],
+  };
+}
+
 // ---------------- Verteiler ----------------
 export function summarizeExtra(t: ExtraSettings, ev: TrainingEvent[]): Summary {
   switch (t.game) {
@@ -377,6 +414,7 @@ export function summarizeExtra(t: ExtraSettings, ev: TrainingEvent[]): Summary {
     case "bull": return summaryBull(t.s, ev);
     case "c201": return summaryC201(t.s, ev);
     case "countup": return summaryCountup(t.s, ev);
+    case "aimcheck": return summaryAimcheck(t.s, ev);
   }
 }
 
@@ -392,5 +430,6 @@ export function extraSettingsLabel(t: ExtraSettings): string {
     case "bull": return `${t.s.darts} Darts`;
     case "c201": return `${t.s.start} Double Out`;
     case "countup": return `${t.s.visits} Aufnahmen`;
+    case "aimcheck": return `${t.s.darts} Darts aufs Bull`;
   }
 }

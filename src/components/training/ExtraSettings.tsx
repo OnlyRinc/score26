@@ -79,5 +79,12 @@ export function ExtraSettingsEditor({ value: t, onChange }: { value: ExtraSettin
           <Note>Alle Punkte zählen, kein Checkout. 8 Aufnahmen: maximal 1.440.</Note>
         </div>
       );
+    case "aimcheck":
+      return (
+        <div>
+          <Row label="Anzahl Darts"><Segmented value={t.s.darts} options={[30, 50, 75].map((v) => ({ value: v, label: String(v) }))} onChange={(darts) => onChange({ game: "aimcheck", s: { darts } })} /></Row>
+          <Note>Du wirfst alle Darts aufs Bull und tippst nach jedem Dart auf dem Bildschirm-Board an, wo er steckt. Daraus berechnet die App deine Streuung und zeigt, wohin du für die meisten Punkte zielen solltest. Je mehr Darts, desto genauer, 50 sind ein guter Wert.</Note>
+        </div>
+      );
   }
 }
