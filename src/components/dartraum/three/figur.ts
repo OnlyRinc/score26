@@ -7,7 +7,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HAIR_COLORS, type Look } from "@/lib/dartraum/catalog";
 import { buildDart, type Pose3D } from "./character";
-import { BEARD_SHAPES, HAIR_SHAPES, buildShell, headFrame } from "./hairgen";
+import { BEARD_SHAPES, HAIR_SHAPES, buildShell, headFrame, strandTexture } from "./hairgen";
 
 const BASE = "/models/dartraum/";
 /** Gesamthöhe der Figur in Metern */
@@ -226,6 +226,52 @@ function fitPiece(o: THREE.Object3D, head: THREE.Box3, p: Piece) {
   o.position.add(off);
 }
 
+// ---------------- Augenbrauen ----------------
+/** Körper-Material mit umgefärbten Augenbrauen: dunkle Pixel im Brauen-Bereich der Textur bekommen die Haarfarbe */
+const baseCanvas = new WeakMap<object, HTMLCanvasElement>();
+function browMaterial(m: THREE.SkinnedMesh, fr: ReturnType<typeof headFrame>, tint: THREE.Color): THREE.MeshStandardMaterial {
+  const src = m.material as THREE.MeshStandardMaterial, img = src.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+  const mat = src.clone();
+  if (!img) return mat;
+  let base = baseCanvas.get(img);
+  if (!base) { base = document.createElement("canvas"); base.width = img.width; base.height = img.height; base.getContext("2d")!.drawImage(img, 0, 0); baseCanvas.set(img, base); }
+  const W = base.width, H = base.height;
+  // Maske: Dreiecke im Brauen-Bereich (über den Augen, vorne) in Textur-Koordinaten zeichnen
+  const mask = document.createElement("canvas"); mask.width = W; mask.height = H;
+  const mx = mask.getContext("2d")!; mx.fillStyle = "#fff";
+  const P = m.geometry.attributes.position, UV = m.geometry.attributes.uv, idx = m.geometry.index!.array, v = new THREE.Vector3();
+  const inBrow = (i: number) => {
+    if (fr.hw[i] < 0.6) return false;
+    v.fromBufferAttribute(P, i);
+    const ux = (v.x - fr.c.x) / fr.hs.x, uy = (v.y - fr.c.y) / fr.hs.y, uz = (v.z - fr.c.z) / fr.hs.z;
+    return uz > 0.45 && uy > -0.02 && uy < 0.3 && Math.abs(ux) > 0.08 && Math.abs(ux) < 0.85;
+  };
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const tri = [idx[t], idx[t + 1], idx[t + 2]]; if (!tri.every(inBrow)) continue;
+    mx.beginPath();
+    tri.forEach((q, k) => { const px = UV.getX(q) * W, py = UV.getY(q) * H; if (k) mx.lineTo(px, py); else mx.moveTo(px, py); x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); });
+    mx.closePath(); mx.fill();
+  }
+  if (x1 <= x0) return mat;
+  x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2); x1 = Math.min(W, Math.ceil(x1) + 2); y1 = Math.min(H, Math.ceil(y1) + 2);
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const ox = out.getContext("2d")!; ox.drawImage(base, 0, 0);
+  const bw = x1 - x0, bh = y1 - y0, px = ox.getImageData(x0, y0, bw, bh), mk = mx.getImageData(x0, y0, bw, bh).data, d = px.data;
+  const lin = tint.clone().convertLinearToSRGB(); const hr = lin.r * 255, hg = lin.g * 255, hb = lin.b * 255;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!mk[i]) continue;
+    const l = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+    if (l > 0.42) continue; // Haut bleibt
+    const k = Math.min(1, (0.42 - l) / 0.15), sh = 0.75 + l * 0.6; // weich überblenden, leicht schattiert
+    d[i] = d[i] * (1 - k) + hr * sh * k; d[i + 1] = d[i + 1] * (1 - k) + hg * sh * k; d[i + 2] = d[i + 2] * (1 - k) + hb * sh * k;
+  }
+  ox.putImageData(px, x0, y0);
+  const tex = new THREE.CanvasTexture(out); tex.flipY = src.map!.flipY; tex.colorSpace = src.map!.colorSpace; tex.anisotropy = 4;
+  mat.map = tex; mat.userData.dispose = () => tex.dispose();
+  return mat;
+}
+
 // ---------------- Figur ----------------
 export interface Player {
   root: THREE.Group;
@@ -271,11 +317,16 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
     const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh || m.userData.shell) return;
     const headSet = new Set(m.skeleton.bones.map((b, i) => (/Head(Top_End)?$/.test(short(b.name)) ? i : -1)).filter((i) => i >= 0));
     const fr = headFrame(m.geometry, headSet);
-    const mat = track(new THREE.MeshStandardMaterial({ color: tint, roughness: 0.72, side: THREE.DoubleSide }));
-    const parts: [THREE.BufferGeometry | null][] = [];
-    if (!HAIR_PIECES[look.hair] && HAIR_SHAPES[look.hair]) parts.push([buildShell(m.geometry, fr, HAIR_SHAPES[look.hair])]);
-    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0)]);
-    for (const [g] of parts) {
+    const hairMat = (fine: boolean) => {
+      const tex = strandTexture(fine ? "fine" : "hair");
+      return track(new THREE.MeshStandardMaterial({ color: tint.clone().multiplyScalar(1.25), map: tex, bumpMap: tex, bumpScale: fine ? 1.2 : 2.5, roughness: 0.68, side: THREE.DoubleSide }));
+    };
+    const parts: [THREE.BufferGeometry | null, THREE.Material][] = [];
+    if (!HAIR_PIECES[look.hair] && HAIR_SHAPES[look.hair]) parts.push([buildShell(m.geometry, fr, HAIR_SHAPES[look.hair]), hairMat(look.hair === "buzz")]);
+    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0), hairMat(look.beard === "full")]);
+    // Augenbrauen in der Haarfarbe (außer bei Glatze, dann bleiben sie wie gemalt)
+    if (look.hair !== "bald") m.material = track(browMaterial(m, fr, tint));
+    for (const [g, mat] of parts) {
       if (!g) continue;
       const sm = new THREE.SkinnedMesh(track(g), mat);
       sm.userData.shell = true; sm.castShadow = true; sm.frustumCulled = false;
