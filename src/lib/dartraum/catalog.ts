@@ -76,14 +76,15 @@ export const BUILDS = [
 ] as const;
 // Frisuren und Bart sind fertige 3D-Modelle (Quaternius, CC0), siehe public/models/dartraum/hair.glb
 export const HAIR_STYLES = [
-  { id: "short", name: "Kurz" }, { id: "buzz", name: "Buzzcut" }, { id: "curly", name: "Locken" },
-  { id: "bald", name: "Glatze" },
+  { id: "short", name: "Kurz" }, { id: "buzz", name: "Buzzcut" }, { id: "fade", name: "Fade" }, { id: "quiff", name: "Tolle" },
+  { id: "curly", name: "Locken" }, { id: "bob", name: "Bob" }, { id: "long", name: "Lang" }, { id: "ponytail", name: "Pferdeschwanz" },
+  { id: "bun", name: "Dutt" }, { id: "bald", name: "Glatze" },
 ] as const;
 export const BEARDS = [
   { id: "none", name: "Ohne" }, { id: "full", name: "Vollbart" }, { id: "mustache", name: "Schnurrbart" },
 ] as const;
 /** Frühere Frisuren/Bärte auf die neuen fertigen Modelle umstellen */
-const OLD_HAIR: Record<string, string> = { fade: "buzz", quiff: "short", slick: "short", curly: "curly", mohawk: "buzz", ponytail: "short", bun: "short", long: "short", side: "short" };
+const OLD_HAIR: Record<string, string> = { slick: "short", mohawk: "fade", side: "short" };
 const OLD_BEARD: Record<string, string> = { stubble: "none", mustache: "mustache", goatee: "full", chin: "full" };
 export const GLASSES = [
   { id: "none", name: "Ohne" }, { id: "round", name: "Rund" }, { id: "square", name: "Eckig" }, { id: "sun", name: "Sonnenbrille" }, { id: "neon", name: "Neon-Shades" },
