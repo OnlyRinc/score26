@@ -7,6 +7,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HAIR_COLORS, type Look } from "@/lib/dartraum/catalog";
 import { buildDart, type Pose3D } from "./character";
+import { BEARD_SHAPES, HAIR_SHAPES, buildShell, headFrame } from "./hairgen";
 
 const BASE = "/models/dartraum/";
 /** Gesamthöhe der Figur in Metern */
@@ -172,14 +173,9 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
 // ---------------- Haare und Bärte ----------------
 /** Ein Aufsatz am Kopf: Datei (ganze Szene) oder ein Teil daraus; wird automatisch auf den Kopf angepasst */
 interface Piece { file: string; node?: string; kind: "hair" | "beard"; /** Feinjustierung: Größe und Verschiebung in Kopfbreiten */ scale?: number; dx?: number; dy?: number; dz?: number }
-// Platzhalter aus dem Quaternius-Paket, bis Felix' eigene Teile im gleichen Stil da sind (dann nur die Datei tauschen)
-const HAIR_PIECES: Record<string, Piece> = {
-  short: { file: "hair.glb", node: "Hair_SimpleParted", kind: "hair" },
-  buzz: { file: "hair.glb", node: "Hair_Buzzed", kind: "hair" },
-};
-const BEARD_PIECES: Record<string, Piece> = {
-  full: { file: "hair.glb", node: "Hair_Beard", kind: "beard" },
-};
+// Fertige Teile aus Dateien (z. B. später eigene Modelle). Alles, was hier nicht steht, wird aus der Kopfform geformt (hairgen.ts).
+const HAIR_PIECES: Record<string, Piece> = {};
+const BEARD_PIECES: Record<string, Piece> = {};
 const pieceFiles = new Map<string, Promise<THREE.Group>>();
 function loadPiece(p: Piece): Promise<THREE.Object3D | null> {
   let f = pieceFiles.get(p.file);
@@ -270,6 +266,23 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
   const hBox = headBox(model);
   const headRestInv = head.matrixWorld.clone().invert();
   const tint = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1]);
+  // Aus der Kopfform geformte Haare und Bärte: hängen wie der Körper am Skelett
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh || m.userData.shell) return;
+    const headSet = new Set(m.skeleton.bones.map((b, i) => (/Head(Top_End)?$/.test(short(b.name)) ? i : -1)).filter((i) => i >= 0));
+    const fr = headFrame(m.geometry, headSet);
+    const mat = track(new THREE.MeshStandardMaterial({ color: tint, roughness: 0.72, side: THREE.DoubleSide }));
+    const parts: [THREE.BufferGeometry | null][] = [];
+    if (!HAIR_PIECES[look.hair] && HAIR_SHAPES[look.hair]) parts.push([buildShell(m.geometry, fr, HAIR_SHAPES[look.hair])]);
+    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0)]);
+    for (const [g] of parts) {
+      if (!g) continue;
+      const sm = new THREE.SkinnedMesh(track(g), mat);
+      sm.userData.shell = true; sm.castShadow = true; sm.frustumCulled = false;
+      sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+      m.parent!.add(sm); sm.bind(m.skeleton, m.bindMatrix);
+    }
+  });
   for (const piece of [HAIR_PIECES[look.hair], BEARD_PIECES[look.beard]]) {
     if (!piece) continue;
     loadPiece(piece).then((o) => {
