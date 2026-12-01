@@ -32,45 +32,57 @@ function hairlineY(th: number, side = -0.38, back = -0.72, front = 0.28, earLift
   return Math.max(base, lerp(base, ear, ss(1.3, 1.45, a) * (1 - ss(1.75, 1.9, a))));
 }
 
+/** Vorne einen eigenen Haaransatz (shape) einblenden, zur Seite hin geht er in den normalen Ansatz über */
+const fringe = (th: number, hl: number, shape: number) => lerp(shape, hl, ss(0.5, 0.95, Math.abs(th)));
+
 export const HAIR_SHAPES: Record<string, StyleFn> = {
-  buzz: (u, th) => [u.y - hairlineY(th), 0.028],
+  buzz: (u, th) => [u.y - fringe(th, hairlineY(th), 0.42 + 0.05 * ss(0.15, 0.55, Math.abs(th))), 0.028],
+  // Kurz: strubbelige Spitzen fallen unregelmäßig in die Stirn
   short: (u, th) => {
-    const bang = Math.abs(th) < 0.9 ? 0.07 * Math.abs(Math.sin(th * 7)) : 0;
-    const hl = hairlineY(th, -0.36, -0.7, 0.22) + bang, top = ss(-0.3, 0.9, u.y);
+    const tips = 0.42 - 0.09 * Math.abs(Math.sin(th * 5.5 + 0.7)) ** 3 - 0.04 * Math.abs(Math.sin(th * 13 + 2)) ** 4;
+    const hl = fringe(th, hairlineY(th, -0.36, -0.7, 0.36), tips), top = ss(-0.3, 0.9, u.y);
     const clump = 0.5 + 0.5 * Math.sin(th * 9 + u.y * 3) * Math.sin(u.y * 7 + th * 2);
     return [u.y - hl, 0.06 + 0.16 * top + 0.05 * clump * top];
   },
+  // Locken: rundliche Locken am Ansatz
   curly: (u, th) => {
-    const hl = hairlineY(th, -0.34, -0.72, 0.26) + 0.05 * Math.sin(th * 11), top = ss(-0.4, 0.9, u.y);
+    const curls = 0.41 - 0.06 * Math.abs(Math.sin(th * 7 + 1)) ** 0.6;
+    const hl = fringe(th, hairlineY(th, -0.34, -0.72, 0.36) + 0.04 * Math.sin(th * 11), curls), top = ss(-0.4, 0.9, u.y);
     const blob = Math.abs(Math.sin(th * 7) * Math.sin(u.y * 9 + th));
     return [u.y - hl, 0.1 + 0.15 * top + 0.1 * blob];
   },
-  // Fade: oben kurz und strukturiert, die Seiten werden nach unten immer kürzer (eigene Schale, siehe FADE_SIDES)
+  // Fade: oben kurz und strukturiert, Ansatz an den Schläfen leicht zurück; die Seiten sind eine eigene Schale (FADE_SIDES)
   fade: (u, th) => {
-    const a = Math.abs(th), hl = a < 0.5 ? 0.24 : lerp(0.24, 0.3, ss(0.5, 1.3, a)) - 0.12 * ss(2.0, 3.0, a);
+    const a = Math.abs(th), front = 0.43 + 0.05 * ss(0.2, 0.6, a) - 0.03 * Math.abs(Math.sin(th * 9)) ** 3;
+    const hl = a < 0.5 ? front : lerp(fringe(th, 0.3, front), 0.3, ss(0.5, 1.3, a)) - 0.12 * ss(2.0, 3.0, a);
     const top = ss(0.2, 0.9, u.y), clump = 0.5 + 0.5 * Math.sin(th * 10 + u.y * 4) * Math.sin(u.y * 8 + th * 3);
     return [(u.y - hl) * 1.5, 0.05 + 0.08 * top + 0.04 * clump * top];
   },
   // Tolle: Seiten wie Fade, oben vorne viel Volumen nach oben und hinten gestrichen
   quiff: (u, th) => {
-    const a = Math.abs(th), hl = a < 0.5 ? 0.24 : lerp(0.24, 0.3, ss(0.5, 1.3, a)) - 0.12 * ss(2.0, 3.0, a);
-    const top = ss(0.2, 0.9, u.y), front = ss(-0.6, 0.7, u.z) * ss(0.3, 0.8, u.y);
+    const a = Math.abs(th), front = 0.44 + 0.05 * ss(0.2, 0.6, a);
+    const hl = a < 0.5 ? front : lerp(fringe(th, 0.3, front), 0.3, ss(0.5, 1.3, a)) - 0.12 * ss(2.0, 3.0, a);
+    const top = ss(0.2, 0.9, u.y), fr = ss(-0.6, 0.7, u.z) * ss(0.4, 0.85, u.y);
     const wave = 0.5 + 0.5 * Math.sin(u.x * 9 + u.z * 3);
-    return [(u.y - hl) * 1.5, 0.05 + 0.07 * top + 0.26 * front + 0.04 * wave * top];
+    return [(u.y - hl) * 1.5, 0.05 + 0.07 * top + 0.26 * fr + 0.04 * wave * top];
   },
-  // straff nach hinten gekämmt, als Grundlage für Pferdeschwanz und Dutt
-  slick: (u, th) => [u.y - hairlineY(th, -0.36, -0.75, 0.3), 0.045 + 0.02 * ss(0, 1, u.y)],
-  // Bob: Pony vorne, Seiten über die Ohren; der untere Teil kommt als Vorhang dazu
+  // straff nach hinten gekämmt (Pferdeschwanz, Dutt): runder Ansatz, Stirn frei
+  slick: (u, th) => {
+    const a = Math.abs(th), line = 0.47 - 0.03 * Math.exp(-((th / 0.14) ** 2)) + 0.04 * ss(0.2, 0.6, a);
+    return [u.y - fringe(th, hairlineY(th, -0.36, -0.75, 0.36), line), 0.045 + 0.02 * ss(0, 1, u.y)];
+  },
+  // Bob: weich gerundeter Pony mit einzelnen Strähnen; der untere Teil kommt als Vorhang dazu
   bob: (u, th) => {
-    const a = Math.abs(th), fringe = 0.32 + 0.03 * Math.sin(th * 26);
-    const hl = a < 0.75 ? fringe : lerp(fringe, -0.6, ss(0.75, 1.2, a));
+    const a = Math.abs(th), wisps = 0.36 + 0.07 * (Math.min(a, 0.75) / 0.75) ** 2 - 0.035 * Math.abs(Math.sin(th * 14 + 0.5)) ** 4;
+    const hl = a < 0.75 ? wisps : lerp(wisps, -0.6, ss(0.75, 1.2, a));
     return [u.y - hl, 0.08 + 0.1 * ss(-0.2, 0.9, u.y) + 0.06 * ss(0.4, 0, u.y)];
   },
-  // Lang: Mittelscheitel, Seiten über die Ohren; die langen Haare hängen als Vorhang bis auf die Schultern
+  // Lang: Mittelscheitel, die Haare fallen vorne zur Seite (Stirn in der Mitte frei)
   long: (u, th) => {
-    const a = Math.abs(th), hl = a < 0.45 ? 0.36 : lerp(0.36, -0.6, ss(0.45, 1.15, a));
-    const part = 0.03 * Math.exp(-((th / 0.06) ** 2)) * ss(0.4, 0.9, u.y);
-    return [u.y - hl, 0.07 + 0.07 * ss(-0.2, 0.9, u.y) - part];
+    const a = Math.abs(th), part = 0.37 + 0.24 * Math.exp(-((th / 0.32) ** 2)) - 0.02 * Math.abs(Math.sin(th * 12)) ** 4;
+    const hl = a < 0.45 ? part : lerp(part, -0.6, ss(0.45, 1.15, a));
+    const groove = 0.03 * Math.exp(-((th / 0.06) ** 2)) * ss(0.4, 0.9, u.y);
+    return [u.y - hl, 0.07 + 0.07 * ss(-0.2, 0.9, u.y) - groove];
   },
 };
 
@@ -256,7 +268,7 @@ export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn,
     const th = Math.atan2(u.x, u.z);
     let [s, t, a] = fn(u, th); // eslint-disable-line prefer-const
     // Haare enden über den Augenbrauen, sonst scheinen die gemalten Brauen am Rand durch
-    if (hair && u.z > 0.35 && Math.abs(u.x) < 0.92) s = Math.min(s, (u.y - 0.35) * 2);
+    if (hair && u.z > 0.35) s = Math.min(s, (u.y - 0.33) * 2 + ss(0.8, 0.95, Math.abs(u.x)) + ss(0.5, 0.35, u.z));
     sd[i] = s;
     if (a !== undefined) { alpha[i] = a; hasAlpha = true; }
     uvs[i * 2] = (th / Math.PI) * 4; uvs[i * 2 + 1] = u.y * 1.6; // Strähnen laufen von oben nach unten
