@@ -346,7 +346,7 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
       const mat = p.tex === "tie" ? track(new THREE.MeshStandardMaterial({ color: "#16131c", roughness: 0.5 })) : hairMat(p.tex, p.alpha);
       parts.push([p.geo, mat]);
     }
-    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0), hairMat(look.beard === "full" ? "fine" : "hair")]);
+    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0, false), hairMat(look.beard === "full" ? "fine" : "hair")]);
     // Augenbrauen in der Haarfarbe (außer bei Glatze, dann bleiben sie wie gemalt)
     if (look.hair !== "bald") m.material = track(browMaterial(m, fr, tint));
     for (const [g, mat] of parts) {

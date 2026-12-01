@@ -29,7 +29,7 @@ function hairlineY(th: number, side = -0.38, back = -0.72, front = 0.28, earLift
   // vor dem Ohr ein Koteletten-Ansatz bis etwas unter die Ohroberkante
   const ear = -0.24, burn = Math.min(side, -0.48);
   const base = a < 0.42 ? front : a < 0.95 ? lerp(front, burn, ss(0.42, 0.95, a)) : a < 1.9 ? lerp(burn, side, ss(1.3, 1.45, a)) : lerp(side, back, ss(1.9, 2.7, a));
-  return Math.max(base, lerp(base, ear, ss(1.3, 1.45, a) * (1 - ss(1.95, 2.3, a))));
+  return Math.max(base, lerp(base, ear, ss(1.3, 1.45, a) * (1 - ss(1.75, 1.9, a))));
 }
 
 export const HAIR_SHAPES: Record<string, StyleFn> = {
@@ -129,23 +129,26 @@ class GeoBuilder {
 const toModel = (f: HeadFrame, x: number, y: number, z: number) => new THREE.Vector3(f.c.x + x * f.hs.x, f.c.y + y * f.hs.y, f.c.z + z * f.hs.z);
 
 /** Haar-Vorhang hinter und neben dem Kopf: zwei Lagen mit Dicke, Spitzen unten unregelmäßig */
-function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: number, curl = 0, jag = 0.04, taper = 0, wave = 0): THREE.BufferGeometry {
+function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: number, curl = 0, jag = 0.04, taper = 0, wave = 0, inset = true): THREE.BufferGeometry {
   const B = new GeoBuilder(f, r), C = 44, R = 30, yTop = 0.55, rows: number[][][] = [];
   for (let j = 0; j <= C; j++) {
     const phi = (j / C * 2 - 1) * span, th = Math.PI - phi, side = Math.abs(phi) / span;
     const end = yEnd + 0.3 * side * side + jag * (Math.sin(phi * 23) + 0.6 * Math.sin(phi * 51 + 1) + 0.4 * Math.sin(phi * 9));
     const col: number[][] = [];
     for (let i = 0; i <= R; i++) {
-      const v = i / R, y = lerp(yTop, end, v);
+      const v = i / R, y = lerp(yTop - 0.5 * ss(0.7, 1, side), end, v); // vorne beginnt der Vorhang tiefer und wächst aus der Frisur heraus
       const head = y > 0 ? Math.sqrt(Math.max(0, 1 - y * y * 0.9)) : 1;
       // vorne an den Wangen liegt der Vorhang enger an, unten biegt er sich leicht nach innen
       const narrow = 1 - taper * ss(-0.4, -2, y); // unten fällt das Haar enger zusammen, sonst wirkt es wie ein Kasten
       // Wellen/Locken: Oberfläche wellt sich um den Kopf und nach unten
       const rip = wave * Math.sin(phi * 13 + Math.sin(y * 5) * 1.5) * (0.6 + 0.4 * Math.sin(y * 9 + phi * 3)) * ss(0.3, -0.3, y);
-      const out = head + 0.09 + rip + 0.02 * ss(0.55, 0.2, y) + flare * ss(0, -2, y) * (1 - 0.5 * side) - 0.06 * ss(0.75, 1, side) - curl * ss(0.7, 1, v);
+      // oben liegt der Vorhang in der Frisur, nach unten weitet er sich gleichmäßig bis über die Ohren
+      const top = head + (inset ? 0.02 : 0.09), wide = 1.12 + 0.03 * ss(1, -1, Math.cos(th));
+      const out = lerp(top, wide, ss(0.5, -0.2, y) * (1 - 0.6 * ss(0.85, 1, side))) + rip + flare * ss(0, -2, y) * (1 - 0.5 * side) - 0.06 * ss(0.75, 1, side) - curl * ss(0.7, 1, v);
+      const outE = out;
       const thick = 0.09 * (1 - 0.85 * v * v) * (1 - 0.6 * ss(0.8, 1, side));
       const ring: number[] = [];
-      for (const rr of [out, out - thick]) ring.push(B.add(toModel(f, Math.sin(th) * rr * narrow, y, Math.cos(th) * rr), (phi / Math.PI) * 4, y * 1.6));
+      for (const rr of [outE, outE - thick]) ring.push(B.add(toModel(f, Math.sin(th) * rr * narrow, y, Math.cos(th) * rr), (phi / Math.PI) * 4, y * 1.6));
       col.push(ring);
     }
     rows.push(col);
@@ -208,9 +211,9 @@ export function buildHair(geo: THREE.BufferGeometry, f: HeadFrame, style: string
     if (g) out.push({ geo: g, tex: sh.tex, alpha: !!g.attributes.color });
   }
   const et = spec.extraTex ?? "hair", longEnd = Math.min(-1.3, r.shoulderY - 0.25);
-  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, longEnd, 0.12, 1.85, 0, 0.045, 0.22, 0.025), tex: et });
-  if (spec.extra === "curtain-curly") out.push({ geo: curtain(f, r, longEnd + 0.15, 0.32, 1.9, 0.04, 0.06, 0.05, 0.07), tex: et });
-  if (spec.extra === "curtain-bob") out.push({ geo: curtain(f, r, -0.92, 0, 1.82, 0.08, 0.012), tex: et });
+  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, longEnd, 0.12, 1.95, 0, 0.045, 0.22, 0.025), tex: et });
+  if (spec.extra === "curtain-curly") out.push({ geo: curtain(f, r, longEnd + 0.15, 0.32, 1.95, 0.04, 0.06, 0.05, 0.07), tex: et });
+  if (spec.extra === "curtain-bob") out.push({ geo: curtain(f, r, -0.92, 0, 1.95, 0.08, 0.012, 0, 0, false), tex: et });
   if (spec.extra === "ponytail") {
     const path: [number, number, number][] = [[0, 0.28, -0.98], [0, 0.22, -1.22], [0, -0.1, -1.36], [0, -0.6, -1.32], [0, -1.05, -1.2], [0, -1.4, -1.1]];
     out.push({ geo: tube(f, r, path, [0.13, 0.2, 0.19, 0.15, 0.09, 0.02], 16, 40, 6), tex: et });
@@ -241,7 +244,7 @@ export const BEARD_SHAPES: Record<string, StyleFn> = {
 };
 
 /** Schale bauen: übernimmt Knochen-Zuordnung vom Körper, damit sie sich mit dem Kopf bewegt */
-export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn, chinDrop = 0, ears = false): THREE.BufferGeometry | null {
+export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn, chinDrop = 0, hair = true): THREE.BufferGeometry | null {
   const P = geo.attributes.position, idx = geo.index!.array, { hw, c, hs } = f;
   const n = P.count, thick = new Float32Array(n).fill(NaN), sd = new Float32Array(n).fill(-9), uvs = new Float32Array(n * 2), alpha = new Float32Array(n).fill(1);
   let hasAlpha = false;
@@ -249,9 +252,12 @@ export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn,
   for (let i = 0; i < n; i++) {
     if (hw[i] < 0.5) continue;
     v.fromBufferAttribute(P, i); u.set((v.x - c.x) / hs.x, (v.y - c.y) / hs.y, (v.z - c.z) / hs.z);
-    if (!ears && Math.abs(u.x) > 0.86 && u.y < -0.26 && u.y > -0.75 && Math.abs(u.z) < 0.35) continue; // Ohren frei (lange Frisuren decken sie mit dem Vorhang ab)
+    if (Math.abs(u.x) > 0.86 && u.y < -0.26 && u.y > -0.75 && u.z > -0.24 && u.z < 0.1) continue; // Ohren frei (lange Frisuren decken sie mit dem Vorhang ab)
     const th = Math.atan2(u.x, u.z);
-    const [s, t, a] = fn(u, th); sd[i] = s;
+    let [s, t, a] = fn(u, th); // eslint-disable-line prefer-const
+    // Haare enden über den Augenbrauen, sonst scheinen die gemalten Brauen am Rand durch
+    if (hair && u.z > 0.35 && Math.abs(u.x) < 0.92) s = Math.min(s, (u.y - 0.35) * 2);
+    sd[i] = s;
     if (a !== undefined) { alpha[i] = a; hasAlpha = true; }
     uvs[i * 2] = (th / Math.PI) * 4; uvs[i * 2 + 1] = u.y * 1.6; // Strähnen laufen von oben nach unten
     thick[i] = t * Math.max(-1, Math.min(1, s / 0.08)) - (s < 0 ? 0.015 : 0);
