@@ -64,7 +64,10 @@ export interface Recommendation {
 
 /** Alternative für dieselbe Fähigkeit, wenn ein Spiel nicht mehr weiterbringt */
 const ALTERNATIVE: Record<TrainingGame, TrainingGame> = {
-  bobs27: "checkout", checkout: "c121", c121: "checkout", d99: "scoring", scoring: "d99", atc: "d99",
+  bobs27: "drund", drund: "fdouble", fdouble: "bobs27", atc: "drund", jdc: "bobs27",
+  checkout: "catch40", catch40: "c121", c121: "checkout", c201: "catch40",
+  d99: "g167", g167: "priestley", priestley: "d99", bull: "g167", halveit: "g167",
+  scoring: "countup", countup: "scoring",
 };
 
 export const MIN_DARTS_FOR_STATS = 90;
