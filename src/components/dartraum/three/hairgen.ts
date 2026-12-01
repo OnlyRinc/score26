@@ -79,7 +79,7 @@ export const HAIR_SHAPES: Record<string, StyleFn> = {
   },
   // Lang: Mittelscheitel, die Haare fallen vorne zur Seite (Stirn in der Mitte frei)
   long: (u, th) => {
-    const a = Math.abs(th), part = 0.37 + 0.24 * Math.exp(-((th / 0.32) ** 2)) - 0.02 * Math.abs(Math.sin(th * 12)) ** 4;
+    const a = Math.abs(th), part = 0.35 + 0.1 * Math.exp(-((th / 0.22) ** 2)) - 0.02 * Math.abs(Math.sin(th * 12)) ** 4;
     const hl = a < 0.45 ? part : lerp(part, -0.6, ss(0.45, 1.15, a));
     const groove = 0.03 * Math.exp(-((th / 0.06) ** 2)) * ss(0.4, 0.9, u.y);
     return [u.y - hl, 0.07 + 0.07 * ss(-0.2, 0.9, u.y) - groove];
