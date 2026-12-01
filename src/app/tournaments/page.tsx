@@ -20,7 +20,7 @@ export default function TournamentsPage() {
   const list = Object.values(tournaments).sort((a, b) => b.createdAt - a.createdAt);
   return (
     <Page>
-      <PageHeader title="Turniere" back="/" right={<Button variant="primary" onClick={() => setOpen(true)}>+ Turnier</Button>} />
+      <PageHeader title="Turniere" right={<Button variant="primary" onClick={() => setOpen(true)}>+ Turnier</Button>} />
       {list.length === 0 ? <Empty>Noch kein Turnier. Tippe auf „+ Turnier“.</Empty> : (
         <div className="stagger grid gap-3 sm:grid-cols-2">
           {list.map((t) => (
