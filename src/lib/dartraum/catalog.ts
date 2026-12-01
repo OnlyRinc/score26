@@ -77,7 +77,7 @@ export const BUILDS = [
 // Frisuren und Bart sind fertige 3D-Modelle (Quaternius, CC0), siehe public/models/dartraum/hair.glb
 export const HAIR_STYLES = [
   { id: "short", name: "Kurz" }, { id: "buzz", name: "Buzzcut" }, { id: "fade", name: "Fade" }, { id: "quiff", name: "Tolle" },
-  { id: "curly", name: "Locken" }, { id: "bob", name: "Bob" }, { id: "long", name: "Lang" }, { id: "ponytail", name: "Pferdeschwanz" },
+  { id: "curly", name: "Locken" }, { id: "bob", name: "Bob" }, { id: "long", name: "Lang" }, { id: "longcurly", name: "Lange Locken" }, { id: "ponytail", name: "Pferdeschwanz" },
   { id: "bun", name: "Dutt" }, { id: "bald", name: "Glatze" },
 ] as const;
 export const BEARDS = [

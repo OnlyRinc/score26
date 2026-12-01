@@ -7,7 +7,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HAIR_COLORS, type Look } from "@/lib/dartraum/catalog";
 import { buildDart, type Pose3D } from "./character";
-import { BEARD_SHAPES, buildHair, buildShell, headFrame, strandTexture, type HairRig } from "./hairgen";
+import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture, type HairRig, type HairTex } from "./hairgen";
 
 const BASE = "/models/dartraum/";
 /** Gesamthöhe der Figur in Metern */
@@ -329,10 +329,10 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
     const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh || m.userData.shell) return;
     const headSet = new Set(m.skeleton.bones.map((b, i) => (/Head(Top_End)?$/.test(short(b.name)) ? i : -1)).filter((i) => i >= 0));
     const fr = headFrame(m.geometry, headSet);
-    const hairMat = (fine: boolean, alpha = false) => {
-      const tex = strandTexture(fine ? "fine" : "hair");
+    const hairMat = (kind: HairTex, alpha = false) => {
+      const tex = strandTexture(kind), lk = TEX_LOOK[kind];
       return track(new THREE.MeshStandardMaterial({
-        color: tint.clone().multiplyScalar(1.25), map: tex, bumpMap: tex, bumpScale: fine ? 1.2 : 2.5, roughness: 0.68, side: THREE.DoubleSide,
+        color: tint.clone().multiplyScalar(1.25), map: tex, bumpMap: tex, bumpScale: lk.bump, roughness: lk.rough, side: THREE.DoubleSide,
         ...(alpha ? { vertexColors: true, transparent: true, depthWrite: false } : {}),
       }));
     };
@@ -343,10 +343,10 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
     const rig: HairRig = { head: bi("Head"), neck: bi("Neck"), chest: bi("Spine2"), shoulderY: (sh.y - fr.c.y) / fr.hs.y, shoulderX: Math.abs(sh.x - fr.c.x) / fr.hs.x };
     const parts: [THREE.BufferGeometry | null, THREE.Material][] = [];
     if (!HAIR_PIECES[look.hair]) for (const p of buildHair(m.geometry, fr, look.hair, rig)) {
-      const mat = p.tex === "tie" ? track(new THREE.MeshStandardMaterial({ color: "#16131c", roughness: 0.5 })) : hairMat(p.tex === "fine", p.alpha);
+      const mat = p.tex === "tie" ? track(new THREE.MeshStandardMaterial({ color: "#16131c", roughness: 0.5 })) : hairMat(p.tex, p.alpha);
       parts.push([p.geo, mat]);
     }
-    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0), hairMat(look.beard === "full")]);
+    if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0), hairMat(look.beard === "full" ? "fine" : "hair")]);
     // Augenbrauen in der Haarfarbe (außer bei Glatze, dann bleiben sie wie gemalt)
     if (look.hair !== "bald") m.material = track(browMaterial(m, fr, tint));
     for (const [g, mat] of parts) {

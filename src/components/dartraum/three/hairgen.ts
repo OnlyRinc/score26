@@ -81,17 +81,18 @@ export const FADE_SIDES: StyleFn = (u, th) => {
 };
 
 /** Was zu jeder Frisur gehört: Schalen (mit Textur), ob die Ohren bedeckt sind, und Extra-Teile */
-export interface HairSpec { shells: { fn: StyleFn; fine?: boolean }[]; ears?: boolean; extra?: "curtain-long" | "curtain-bob" | "ponytail" | "bun" }
+export interface HairSpec { shells: { fn: StyleFn; tex: HairTex }[]; extra?: "curtain-long" | "curtain-curly" | "curtain-bob" | "ponytail" | "bun"; extraTex?: HairTex }
 export const HAIR_SPECS: Record<string, HairSpec> = {
-  buzz: { shells: [{ fn: HAIR_SHAPES.buzz, fine: true }] },
-  short: { shells: [{ fn: HAIR_SHAPES.short }] },
-  curly: { shells: [{ fn: HAIR_SHAPES.curly }] },
-  fade: { shells: [{ fn: FADE_SIDES, fine: true }, { fn: HAIR_SHAPES.fade }] },
-  quiff: { shells: [{ fn: FADE_SIDES, fine: true }, { fn: HAIR_SHAPES.quiff }] },
-  bob: { shells: [{ fn: HAIR_SHAPES.bob }], extra: "curtain-bob" },
-  long: { shells: [{ fn: HAIR_SHAPES.long }], extra: "curtain-long" },
-  ponytail: { shells: [{ fn: HAIR_SHAPES.slick }], extra: "ponytail" },
-  bun: { shells: [{ fn: HAIR_SHAPES.slick }], extra: "bun" },
+  buzz: { shells: [{ fn: HAIR_SHAPES.buzz, tex: "fine" }] },
+  short: { shells: [{ fn: HAIR_SHAPES.short, tex: "tousled" }] },
+  curly: { shells: [{ fn: HAIR_SHAPES.curly, tex: "curly" }] },
+  fade: { shells: [{ fn: FADE_SIDES, tex: "fine" }, { fn: HAIR_SHAPES.fade, tex: "tousled" }] },
+  quiff: { shells: [{ fn: FADE_SIDES, tex: "fine" }, { fn: HAIR_SHAPES.quiff, tex: "hair" }] },
+  bob: { shells: [{ fn: HAIR_SHAPES.bob, tex: "sleek" }], extra: "curtain-bob", extraTex: "sleek" },
+  long: { shells: [{ fn: HAIR_SHAPES.long, tex: "wavy" }], extra: "curtain-long", extraTex: "wavy" },
+  longcurly: { shells: [{ fn: HAIR_SHAPES.long, tex: "curly" }], extra: "curtain-curly", extraTex: "curly" },
+  ponytail: { shells: [{ fn: HAIR_SHAPES.slick, tex: "sleek" }], extra: "ponytail", extraTex: "wavy" },
+  bun: { shells: [{ fn: HAIR_SHAPES.slick, tex: "sleek" }], extra: "bun", extraTex: "curly" },
 };
 
 /** Knochen und Maße für Haarteile, die über den Kopf hinausgehen (in Kopf-Einheiten wie u) */
@@ -128,7 +129,7 @@ class GeoBuilder {
 const toModel = (f: HeadFrame, x: number, y: number, z: number) => new THREE.Vector3(f.c.x + x * f.hs.x, f.c.y + y * f.hs.y, f.c.z + z * f.hs.z);
 
 /** Haar-Vorhang hinter und neben dem Kopf: zwei Lagen mit Dicke, Spitzen unten unregelmäßig */
-function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: number, curl = 0, jag = 0.04, taper = 0): THREE.BufferGeometry {
+function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: number, curl = 0, jag = 0.04, taper = 0, wave = 0): THREE.BufferGeometry {
   const B = new GeoBuilder(f, r), C = 44, R = 30, yTop = 0.55, rows: number[][][] = [];
   for (let j = 0; j <= C; j++) {
     const phi = (j / C * 2 - 1) * span, th = Math.PI - phi, side = Math.abs(phi) / span;
@@ -139,7 +140,9 @@ function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: nu
       const head = y > 0 ? Math.sqrt(Math.max(0, 1 - y * y * 0.9)) : 1;
       // vorne an den Wangen liegt der Vorhang enger an, unten biegt er sich leicht nach innen
       const narrow = 1 - taper * ss(-0.4, -2, y); // unten fällt das Haar enger zusammen, sonst wirkt es wie ein Kasten
-      const out = head + 0.09 + 0.02 * ss(0.55, 0.2, y) + flare * ss(0, -2, y) * (1 - 0.5 * side) - 0.06 * ss(0.75, 1, side) - curl * ss(0.7, 1, v);
+      // Wellen/Locken: Oberfläche wellt sich um den Kopf und nach unten
+      const rip = wave * Math.sin(phi * 13 + Math.sin(y * 5) * 1.5) * (0.6 + 0.4 * Math.sin(y * 9 + phi * 3)) * ss(0.3, -0.3, y);
+      const out = head + 0.09 + rip + 0.02 * ss(0.55, 0.2, y) + flare * ss(0, -2, y) * (1 - 0.5 * side) - 0.06 * ss(0.75, 1, side) - curl * ss(0.7, 1, v);
       const thick = 0.09 * (1 - 0.85 * v * v) * (1 - 0.6 * ss(0.8, 1, side));
       const ring: number[] = [];
       for (const rr of [out, out - thick]) ring.push(B.add(toModel(f, Math.sin(th) * rr * narrow, y, Math.cos(th) * rr), (phi / Math.PI) * 4, y * 1.6));
@@ -195,23 +198,25 @@ function bunGeo(f: HeadFrame, r: HairRig): THREE.BufferGeometry {
   return B.build();
 }
 
-export interface HairPart { geo: THREE.BufferGeometry; tex: "hair" | "fine" | "tie"; alpha?: boolean }
+export interface HairPart { geo: THREE.BufferGeometry; tex: HairTex | "tie"; alpha?: boolean }
 /** Alle Teile einer Frisur bauen */
 export function buildHair(geo: THREE.BufferGeometry, f: HeadFrame, style: string, r: HairRig): HairPart[] {
   const spec = HAIR_SPECS[style]; if (!spec) return [];
   const out: HairPart[] = [];
   for (const sh of spec.shells) {
-    const g = buildShell(geo, f, sh.fn, 0, spec.ears);
-    if (g) out.push({ geo: g, tex: sh.fine ? "fine" : "hair", alpha: !!g.attributes.color });
+    const g = buildShell(geo, f, sh.fn);
+    if (g) out.push({ geo: g, tex: sh.tex, alpha: !!g.attributes.color });
   }
-  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, Math.min(-1.3, r.shoulderY - 0.25), 0.12, 1.85, 0, 0.045, 0.22), tex: "hair" });
-  if (spec.extra === "curtain-bob") out.push({ geo: curtain(f, r, -0.92, 0, 1.82, 0.08, 0.012), tex: "hair" });
+  const et = spec.extraTex ?? "hair", longEnd = Math.min(-1.3, r.shoulderY - 0.25);
+  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, longEnd, 0.12, 1.85, 0, 0.045, 0.22, 0.025), tex: et });
+  if (spec.extra === "curtain-curly") out.push({ geo: curtain(f, r, longEnd + 0.15, 0.32, 1.9, 0.04, 0.06, 0.05, 0.07), tex: et });
+  if (spec.extra === "curtain-bob") out.push({ geo: curtain(f, r, -0.92, 0, 1.82, 0.08, 0.012), tex: et });
   if (spec.extra === "ponytail") {
     const path: [number, number, number][] = [[0, 0.28, -0.98], [0, 0.22, -1.22], [0, -0.1, -1.36], [0, -0.6, -1.32], [0, -1.05, -1.2], [0, -1.4, -1.1]];
-    out.push({ geo: tube(f, r, path, [0.13, 0.2, 0.19, 0.15, 0.09, 0.02], 16, 40, 6), tex: "hair" });
+    out.push({ geo: tube(f, r, path, [0.13, 0.2, 0.19, 0.15, 0.09, 0.02], 16, 40, 6), tex: et });
     out.push({ geo: tube(f, r, [[0, 0.3, -0.93], [0, 0.29, -1.0], [0, 0.27, -1.08]], [0.135, 0.14, 0.135], 16, 4), tex: "tie" });
   }
-  if (spec.extra === "bun") out.push({ geo: bunGeo(f, r), tex: "hair" });
+  if (spec.extra === "bun") out.push({ geo: bunGeo(f, r), tex: et });
   return out;
 }
 
@@ -291,25 +296,66 @@ export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn,
   return g;
 }
 
-/** Strähnen-Textur (hell, wird mit der Haarfarbe multipliziert); fein = Buzzcut/Bart-Stoppeln */
+/** Haarstrukturen: glatt (Strähnen), fein (Stoppeln), strubbelig, wellig, lockig, glänzend-glatt */
+export type HairTex = "hair" | "fine" | "tousled" | "wavy" | "curly" | "sleek";
+/** Wie stark die Struktur plastisch wirkt und wie matt sie ist */
+export const TEX_LOOK: Record<HairTex, { bump: number; rough: number }> = {
+  hair: { bump: 2.5, rough: 0.68 }, fine: { bump: 1.2, rough: 0.7 }, tousled: { bump: 3, rough: 0.72 },
+  wavy: { bump: 2.6, rough: 0.6 }, curly: { bump: 4, rough: 0.78 }, sleek: { bump: 1.3, rough: 0.42 },
+};
+
+/** Strähnen-Textur (hell, wird mit der Haarfarbe multipliziert); kachelt nahtlos */
 const strandCache = new Map<string, THREE.CanvasTexture>();
-export function strandTexture(kind: "hair" | "fine"): THREE.CanvasTexture {
+export function strandTexture(kind: HairTex): THREE.CanvasTexture {
   const hit = strandCache.get(kind); if (hit) return hit;
   const S = 256, c = document.createElement("canvas"); c.width = S; c.height = S;
   const x = c.getContext("2d")!;
   x.fillStyle = "#c8c8c8"; x.fillRect(0, 0, S, S);
-  let seed = kind === "hair" ? 3 : 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let seed = 3 + kind.length * 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const shade = (dark: number, a0: number, a1: number) => (rnd() < dark ? `rgba(40,40,40,${a0 + rnd() * a1})` : `rgba(255,255,255,${a0 * 0.7 + rnd() * a1 * 0.8})`);
+  /** Zeichnet einen Pfad 9-mal versetzt, damit die Kachel nahtlos ist */
+  const tiled = (draw: (dx: number, dy: number) => void) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { x.beginPath(); draw(dx, dy); x.stroke(); } };
+  x.lineCap = "round";
   if (kind === "hair") {
     for (let i = 0; i < 520; i++) {
       const sx = rnd() * S, len = 60 + rnd() * 140, w = 1 + rnd() * 2.5, bend = (rnd() - 0.5) * 30, y0 = rnd() * S;
-      const l = rnd(); x.strokeStyle = l < 0.5 ? `rgba(40,40,40,${0.18 + rnd() * 0.25})` : `rgba(255,255,255,${0.12 + rnd() * 0.2})`;
-      x.lineWidth = w; x.lineCap = "round";
-      for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
-        x.beginPath(); x.moveTo(sx + dx, y0 + dy); x.quadraticCurveTo(sx + bend + dx, y0 + len / 2 + dy, sx + bend * 0.4 + dx, y0 + len + dy); x.stroke();
-      }
+      x.strokeStyle = shade(0.5, 0.18, 0.25); x.lineWidth = w;
+      tiled((dx, dy) => { x.moveTo(sx + dx, y0 + dy); x.quadraticCurveTo(sx + bend + dx, y0 + len / 2 + dy, sx + bend * 0.4 + dx, y0 + len + dy); });
     }
+  } else if (kind === "tousled") {
+    // kurze Büschel in wechselnde Richtungen
+    for (let i = 0; i < 900; i++) {
+      const sx = rnd() * S, y0 = rnd() * S, len = 14 + rnd() * 34, ang = Math.PI / 2 + (rnd() - 0.5) * 1.6, bend = (rnd() - 0.5) * 14;
+      const ex = sx + Math.cos(ang) * len, ey = y0 + Math.sin(ang) * len;
+      x.strokeStyle = shade(0.55, 0.2, 0.3); x.lineWidth = 1 + rnd() * 2.2;
+      tiled((dx, dy) => { x.moveTo(sx + dx, y0 + dy); x.quadraticCurveTo((sx + ex) / 2 + bend + dx, (y0 + ey) / 2 + dy, ex + dx, ey + dy); });
+    }
+  } else if (kind === "wavy") {
+    // Strähnen als Wellen, Periode passt genau in die Kachel
+    for (let i = 0; i < 380; i++) {
+      const sx = rnd() * S, ph = rnd() * 0.6, amp = 9 + rnd() * 6, y0 = rnd() * S, len = 90 + rnd() * 160;
+      x.strokeStyle = shade(0.5, 0.18, 0.28); x.lineWidth = 1.2 + rnd() * 2.4;
+      tiled((dx, dy) => { for (let t = 0; t <= len; t += 4) { const yy = y0 + t, xx = sx + amp * Math.sin((yy / S) * Math.PI * 2 + ph); if (t) x.lineTo(xx + dx, yy + dy); else x.moveTo(xx + dx, yy + dy); } });
+    }
+  } else if (kind === "curly") {
+    // kleine Korkenzieher-Locken: Bögen und Ringe dicht an dicht
+    for (let i = 0; i < 700; i++) {
+      const cx = rnd() * S, cy = rnd() * S, r = 5 + rnd() * 9, a0 = rnd() * Math.PI * 2, span = Math.PI * (1 + rnd() * 1.2);
+      x.strokeStyle = shade(0.5, 0.22, 0.3); x.lineWidth = 1.5 + rnd() * 2.5;
+      tiled((dx, dy) => { x.arc(cx + dx, cy + dy, r, a0, a0 + span); });
+    }
+  } else if (kind === "sleek") {
+    // glatt und glänzend: lange feine Strähnen, wenig Kontrast, heller Glanzstreifen
+    for (let i = 0; i < 700; i++) {
+      const sx = rnd() * S, y0 = rnd() * S, len = 120 + rnd() * 200, bend = (rnd() - 0.5) * 8;
+      x.strokeStyle = shade(0.5, 0.08, 0.14); x.lineWidth = 0.8 + rnd() * 1.4;
+      tiled((dx, dy) => { x.moveTo(sx + dx, y0 + dy); x.quadraticCurveTo(sx + bend + dx, y0 + len / 2 + dy, sx + dx, y0 + len + dy); });
+    }
+    const g = x.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.45, "rgba(255,255,255,0.16)"); g.addColorStop(0.55, "rgba(255,255,255,0.16)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
   } else {
-    for (let i = 0; i < 9000; i++) { const g = rnd(); x.fillStyle = g < 0.55 ? `rgba(30,30,30,${0.25 + rnd() * 0.3})` : `rgba(255,255,255,${0.15 + rnd() * 0.2})`; x.fillRect(rnd() * S, rnd() * S, 1.5, 2.5); }
+    for (let i = 0; i < 9000; i++) { x.fillStyle = shade(0.55, 0.25, 0.3); x.fillRect(rnd() * S, rnd() * S, 1.5, 2.5); }
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   strandCache.set(kind, t);
