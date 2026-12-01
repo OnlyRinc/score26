@@ -15,13 +15,16 @@ export default function NewTrainingPage() {
 function NewTraining() {
   const hydrated = useHydrated();
   const router = useRouter();
-  const game = (useSearchParams().get("game") ?? "c121") as TrainingGame;
+  const params = useSearchParams();
+  const game = (params.get("game") ?? "c121") as TrainingGame;
+  const qPlayer = params.get("player") ?? undefined;
+  const qGuest = params.get("guest") ?? undefined;
   const players = useStore((s) => s.players);
   const lastName = useStore((s) => Object.values(s.trainings).sort((a, b) => b.createdAt - a.createdAt)[0]);
   const createTraining = useStore((s) => s.createTraining);
   const [settings, setSettings] = useState<TrainingSettings>(() => defaultSettings(game));
-  const [playerId, setPlayerId] = useState<string | undefined>(lastName?.playerId);
-  const [guest, setGuest] = useState(lastName && !lastName.playerId ? lastName.playerName : "");
+  const [playerId, setPlayerId] = useState<string | undefined>(qPlayer ?? (qGuest ? undefined : lastName?.playerId));
+  const [guest, setGuest] = useState(qGuest ?? (!qPlayer && lastName && !lastName.playerId ? lastName.playerName : ""));
   if (!hydrated) return <Loading />;
   if (!GAME_INFO[game]) return <Page><PageHeader title="Training" back="/training/" /></Page>;
 

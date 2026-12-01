@@ -1,6 +1,6 @@
 import type { InRule, MatchFormat, MatchSetup, OutRule, PlayerRules, Visit } from "@/lib/game";
 import type { MatchResult, Tiebreaker } from "@/lib/tournament";
-import type { TrainingEvent, TrainingSettings } from "@/lib/training/training";
+import type { TrainingEvent, TrainingGame, TrainingSettings } from "@/lib/training/training";
 
 export interface Player {
   id: string;
@@ -90,4 +90,21 @@ export interface TrainingSession {
   events: TrainingEvent[];
   createdAt: number;
   finishedAt?: number;
+}
+
+/** Eintrag im Trainingskalender eines Spielers */
+export interface PlanItem {
+  id: string;
+  /** Spieler-ID oder bei Gästen der Name */
+  playerKey: string;
+  /** Tag im Format JJJJ-MM-TT */
+  date: string;
+  kind: "game" | "free" | "event";
+  game?: TrainingGame;
+  /** Titel bei freiem Training oder Termin (z. B. "Liga-Abend") */
+  title?: string;
+  minutes: number;
+  /** manuell abgehakt (bei freiem Training und Terminen) */
+  done?: boolean;
+  createdAt: number;
 }
