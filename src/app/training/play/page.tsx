@@ -281,7 +281,7 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
         {!better && best && <div className="mb-2 text-muted">Dein Bestwert: <span className="text-white">{best.label}</span></div>}
         {!hasHistory && <div className="mb-2 text-muted">Erstes Training mit diesen Einstellungen</div>}
         {t.settings.game === "aimcheck" && (
-          <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} /></Card>
+          <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} target={t.settings.s.target} /></Card>
         )}
         <Card className="mt-4 text-left">
           <dl className="divide-y divide-line">

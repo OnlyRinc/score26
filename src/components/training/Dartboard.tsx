@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useRef } from "react";
-import { BOARD, SEGMENTS, analyzeAim, type AimCell } from "@/lib/training/aim";
+import { BOARD, SEGMENTS, analyzeAim, targetPoint, type AimCell } from "@/lib/training/aim";
 
 // Dartboard in Millimetern. Mitte = 0/0. Im SVG zeigt y nach unten, deshalb wird y gespiegelt.
 const VIEW = 225;
@@ -17,8 +17,10 @@ const DARK = "#17171c", LIGHT = "#e9dfc4", RED = "#d23a3f", GREEN = "#1f8a4c";
 
 export interface BoardDart { x: number; y: number; current?: boolean }
 
-export function Dartboard({ darts = [], onTap, heat, best, className = "" }: {
+export function Dartboard({ darts = [], onTap, heat, best, target, className = "" }: {
   darts?: BoardDart[];
+  /** Zielstelle, auf die geworfen wird (gestrichelter Kreis) */
+  target?: { x: number; y: number } | null;
   onTap?: (x: number, y: number) => void;
   heat?: AimCell[];
   best?: { x: number; y: number } | null;
@@ -68,6 +70,12 @@ export function Dartboard({ darts = [], onTap, heat, best, className = "" }: {
           })}
         </g>
       )}
+      {target && (
+        <g pointerEvents="none">
+          <circle cx={target.x} cy={-target.y} r="11" fill="none" stroke="var(--color-pink, #ff4fa3)" strokeWidth="2.5" strokeDasharray="4 3" />
+          <circle cx={target.x} cy={-target.y} r="1.8" fill="var(--color-pink, #ff4fa3)" />
+        </g>
+      )}
       {best && (
         <g pointerEvents="none">
           <circle cx={best.x} cy={-best.y} r="9" fill="none" stroke="white" strokeWidth="3" />
@@ -84,11 +92,13 @@ export function Dartboard({ darts = [], onTap, heat, best, className = "" }: {
 }
 
 /** Ergebnis-Ansicht: Wärmekarte mit der besten Zielstelle */
-export function AimHeatmap({ points }: { points: { x: number; y: number }[] }) {
-  const r = useMemo(() => analyzeAim(points), [points]);
+export function AimHeatmap({ points, target = "Bull" }: { points: { x: number; y: number }[]; target?: string }) {
+  const r = useMemo(() => analyzeAim(points, 5, target), [points, target]);
+  const bx = r.spread.biasX, by = r.spread.biasY;
+  const off = Math.hypot(bx, by);
   return (
     <div className="grid items-center gap-4 sm:grid-cols-[1fr_1fr]">
-      <Dartboard heat={r.cells} best={r.best} darts={points} className="mx-auto w-full max-w-md" />
+      <Dartboard heat={r.cells} best={r.best} darts={points} target={targetPoint(target)} className="mx-auto w-full max-w-md" />
       <div className="text-left">
         <div className="text-sm uppercase tracking-widest text-muted">Deine Empfehlung</div>
         <p className="mt-1 text-lg text-white">{r.advice}</p>
@@ -97,6 +107,11 @@ export function AimHeatmap({ points }: { points: { x: number; y: number }[] }) {
             <div key={k as string} className="flex justify-between py-1.5"><dt className="text-muted">{k}</dt><dd className="font-semibold tabular">Ø {((e as number) * 3).toFixed(1)}</dd></div>
           ))}
         </dl>
+        <p className="mt-3 text-sm text-muted">
+          {off < 5
+            ? `Deine Darts landen im Schnitt mittig um ${target}.`
+            : `Deine Darts landen im Schnitt ${off.toFixed(0)} mm neben ${target}: ${Math.abs(bx).toFixed(0)} mm ${bx >= 0 ? "rechts" : "links"}, ${Math.abs(by).toFixed(0)} mm ${by >= 0 ? "zu hoch" : "zu tief"}.`}
+        </p>
         <p className="mt-3 text-xs text-muted">
           Helle Stellen bringen dir im Schnitt die meisten Punkte, der weiße Kreis ist die beste. Berechnet aus deiner Streuung von {r.spread.sigma.toFixed(1)} mm nach der Methode von Tibshirani u. a. (2011).
         </p>

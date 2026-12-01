@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { HALVE_TARGETS, halveLabel, type ExtraSettings } from "@/lib/training/extra";
+import { AIM_TARGETS } from "@/lib/training/aim";
 import { Segmented, inputCls } from "@/components/ui";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -82,8 +83,9 @@ export function ExtraSettingsEditor({ value: t, onChange }: { value: ExtraSettin
     case "aimcheck":
       return (
         <div>
-          <Row label="Anzahl Darts"><Segmented value={t.s.darts} options={[30, 50, 75].map((v) => ({ value: v, label: String(v) }))} onChange={(darts) => onChange({ game: "aimcheck", s: { darts } })} /></Row>
-          <Note>Du wirfst alle Darts aufs Bull und tippst nach jedem Dart auf dem Bildschirm-Board an, wo er steckt. Daraus berechnet die App deine Streuung und zeigt, wohin du für die meisten Punkte zielen solltest. Je mehr Darts, desto genauer, 50 sind ein guter Wert.</Note>
+          <Row label="Zielfeld"><Segmented value={t.s.target ?? "Bull"} options={AIM_TARGETS.map((v) => ({ value: v, label: v }))} onChange={(target) => onChange({ game: "aimcheck", s: { ...t.s, target } })} /></Row>
+          <Row label="Anzahl Darts"><Segmented value={t.s.darts} options={[30, 50, 75].map((v) => ({ value: v, label: String(v) }))} onChange={(darts) => onChange({ game: "aimcheck", s: { ...t.s, darts } })} /></Row>
+          <Note>Du wirfst alle Darts auf dein Zielfeld und tippst nach jedem Dart auf dem Bildschirm-Board an, wo er steckt. Die App misst, wie weit jeder Dart von der Mitte des Felds entfernt landet, und zeigt dir daraus, wohin du für die meisten Punkte zielen solltest. Am besten nimmst du das Feld, auf das du im Spiel wirklich wirfst, meist T20. Je mehr Darts, desto genauer, 50 sind ein guter Wert.</Note>
         </div>
       );
   }

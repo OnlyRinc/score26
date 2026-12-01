@@ -49,6 +49,16 @@ export function centerOf(segment: number, mult: 1 | 2 | 3): { x: number; y: numb
   return { x: r * Math.sin(ang), y: r * Math.cos(ang) };
 }
 
+/** Mitte eines Zielfelds wie "Bull", "T20", "D16" oder "S5" */
+export function targetPoint(label: string): { x: number; y: number } {
+  const m = /^([SDT])(\d+)$/.exec(label);
+  if (!m) return { x: 0, y: 0 };
+  return centerOf(Number(m[2]), m[1] === "T" ? 3 : m[1] === "D" ? 2 : 1);
+}
+
+/** Wählbare Zielfelder im Ziel-Check */
+export const AIM_TARGETS = ["Bull", "T20", "T19", "T18", "D20", "D16"];
+
 export interface Spread {
   n: number;
   /** Streuung (Standardabweichung pro Richtung) in mm */
@@ -58,7 +68,13 @@ export interface Spread {
   biasY: number;
 }
 
-/** Schätzt die Streuung aus Würfen, die alle aufs Bull gezielt waren. */
+/** Positionen als Abstand zur Mitte des Zielfelds */
+export function relativeTo(points: { x: number; y: number }[], target: string) {
+  const c = targetPoint(target);
+  return points.map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
+}
+
+/** Schätzt die Streuung aus Würfen, die alle auf dieselbe Stelle gezielt waren (Positionen relativ zum Ziel). */
 export function estimateSpread(points: { x: number; y: number }[]): Spread {
   const n = points.length;
   if (!n) return { n: 0, sigma: 0, biasX: 0, biasY: 0 };
@@ -108,8 +124,8 @@ export interface AimResult {
 }
 
 /** Berechnet die Wärmekarte und die beste Zielstelle. */
-export function analyzeAim(points: { x: number; y: number }[], step = 5): AimResult {
-  const spread = estimateSpread(points);
+export function analyzeAim(points: { x: number; y: number }[], step = 5, target = "Bull"): AimResult {
+  const spread = estimateSpread(relativeTo(points, target));
   const s = spread.sigma;
   const cells: AimCell[] = [];
   let best: AimCell = { x: 0, y: 0, e: -1 };

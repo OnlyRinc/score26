@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOARD, SEGMENTS, analyzeAim, centerOf, estimateSpread, expectedScore, hitAt } from "./aim";
+import { BOARD, SEGMENTS, analyzeAim, centerOf, estimateSpread, expectedScore, hitAt, relativeTo, targetPoint } from "./aim";
 import { summarize } from "./training";
 
 describe("Board", () => {
@@ -61,3 +61,30 @@ describe("Ziel-Check als Training", () => {
     expect(s.scoreLabel).toMatch(/^Ziel (T20|T19|Bull)/);
   });
 });
+
+describe("Ziel-Check mit eigenem Zielfeld", () => {
+  it("findet die Mitte von T20, D16 und Bull", () => {
+    expect(targetPoint("Bull")).toEqual({ x: 0, y: 0 });
+    expect(hitAt(targetPoint("T20").x, targetPoint("T20").y).label).toBe("T20");
+    expect(hitAt(targetPoint("D16").x, targetPoint("D16").y).label).toBe("D16");
+  });
+  it("misst Streuung und Abweichung relativ zum Zielfeld", () => {
+    const c = targetPoint("T20");
+    const pts = [[-10, 0], [10, 0], [0, 10], [0, -10]].map(([dx, dy]) => ({ x: c.x + dx + 5, y: c.y + dy }));
+    const sp = estimateSpread(relativeTo(pts, "T20"));
+    expect(sp.biasX).toBeCloseTo(5);
+    expect(sp.biasY).toBeCloseTo(0);
+    // gleiche Streuung wie dieselben Würfe ums Bull
+    const bull = estimateSpread(relativeTo(pts.map((p) => ({ x: p.x - c.x, y: p.y - c.y })), "Bull"));
+    expect(sp.sigma).toBeCloseTo(bull.sigma);
+    expect(analyzeAim(pts, 20, "T20").spread.sigma).toBeCloseTo(sp.sigma);
+  });
+  it("Zusammenfassung nennt das Zielfeld", () => {
+    const c = targetPoint("T19");
+    const ev = Array.from({ length: 30 }, (_, i) => ({ v: 57, x: c.x + ((i % 5) - 2) * 3, y: c.y + ((i % 3) - 1) * 3 }));
+    const sum = summarize({ game: "aimcheck", s: { darts: 30, target: "T19" } }, ev);
+    expect(sum.finished).toBe(true);
+    expect(sum.details.some(([k]) => k === "Abweichung von T19")).toBe(true);
+  });
+});
+
