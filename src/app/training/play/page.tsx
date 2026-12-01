@@ -13,6 +13,7 @@ import { TotalPad } from "@/components/match/TotalPad";
 import { Button, Card, Loading, Modal, Page, PageHeader, cx } from "@/components/ui";
 import { Big, BigButton, Board, Stat, Suggest, UndoButton, targetName, visitSound } from "@/components/training/play-ui";
 import { ExtraGameView } from "@/components/training/ExtraViews";
+import { AimHeatmap } from "@/components/training/Dartboard";
 import { soundHighFinish, soundLeg, soundTon } from "@/lib/sound/effects";
 
 export default function TrainingPlayPage() {
@@ -273,12 +274,15 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
   return (
     <Page>
       <PageHeader title={<>{GAME_INFO[t.settings.game].name} <span className="text-pink">· {t.playerName}</span></>} back="/training/" />
-      <div className="animate-pop mx-auto max-w-xl text-center">
+      <div className={cx("animate-pop mx-auto text-center", t.settings.game === "aimcheck" ? "max-w-4xl" : "max-w-xl")}>
         <div className="text-sm uppercase tracking-widest text-muted">{settingsLabel(t.settings)}</div>
         <div className="my-4 font-display text-6xl font-bold text-pink sm:text-7xl">{summary.scoreLabel}</div>
         {better && hasHistory && <div className="mb-2 inline-block rounded-full bg-cyan/20 px-4 py-1 font-display text-xl uppercase text-cyan">Neuer Bestwert!</div>}
         {!better && best && <div className="mb-2 text-muted">Dein Bestwert: <span className="text-white">{best.label}</span></div>}
         {!hasHistory && <div className="mb-2 text-muted">Erstes Training mit diesen Einstellungen</div>}
+        {t.settings.game === "aimcheck" && (
+          <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} /></Card>
+        )}
         <Card className="mt-4 text-left">
           <dl className="divide-y divide-line">
             {summary.details.map(([k, v]) => (
