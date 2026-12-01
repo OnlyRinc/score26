@@ -9,7 +9,7 @@ import {
 import { TotalPad } from "@/components/match/TotalPad";
 import { Modal, cx } from "@/components/ui";
 import { soundHighFinish, soundLeg, soundTon } from "@/lib/sound/effects";
-import { hitAt } from "@/lib/training/aim";
+import { hitAt, targetPoint } from "@/lib/training/aim";
 import { Dartboard } from "./Dartboard";
 import { Big, BigButton, Board, Stat, Suggest, UndoButton, visitSound, type Push } from "./play-ui";
 
@@ -353,12 +353,13 @@ function AimcheckView({ s, events, push, onUndo }: P & { s: Parameters<typeof co
   const inVisit = st.thrown % 3;
   const shown = st.points.map((p, i) => ({ ...p, current: i >= st.thrown - (inVisit || 3) }));
   const last = st.points.at(-1);
+  const target = s.target ?? "Bull";
   return (
     <>
       <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface/90 px-4 py-2">
         <div className="flex-1">
-          <div className="font-display text-2xl uppercase leading-none">Ziel: <span className="text-pink">Bull</span></div>
-          <div className="text-xs text-muted">Wirf normal aufs Bull und tippe an, wo der Dart steckt. Auch neben dem Board.</div>
+          <div className="font-display text-2xl uppercase leading-none">Ziel: <span className="text-pink">{target}</span></div>
+          <div className="text-xs text-muted">Wirf normal auf {target} und tippe an, wo der Dart steckt. Auch neben dem Board.</div>
         </div>
         <div className="text-right">
           <div className="font-display text-3xl tabular leading-none">{Math.min(st.thrown + 1, s.darts)}<span className="text-muted">/{s.darts}</span></div>
@@ -366,7 +367,7 @@ function AimcheckView({ s, events, push, onUndo }: P & { s: Parameters<typeof co
         </div>
       </div>
       <div className="grid min-h-0 flex-1 place-items-center">
-        <Dartboard darts={shown} onTap={(x, y) => push({ v: hitAt(x, y).score, x, y })} className="h-full max-h-full w-full max-w-[min(100%,72vh)]" />
+        <Dartboard darts={shown} target={targetPoint(target)} onTap={(x, y) => push({ v: hitAt(x, y).score, x, y })} className="h-full max-h-full w-full max-w-[min(100%,72vh)]" />
       </div>
       <UndoButton onUndo={onUndo} disabled={!events.length} />
     </>
