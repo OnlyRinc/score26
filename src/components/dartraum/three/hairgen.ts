@@ -270,7 +270,8 @@ export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn,
     const th = Math.atan2(u.x, u.z);
     let [s, t, a] = fn(u, th); // eslint-disable-line prefer-const
     // Haare enden über den Augenbrauen, sonst scheinen die gemalten Brauen am Rand durch
-    if (hair && u.z > 0.35) s = Math.min(s, (u.y - 0.33) * 2 + ss(0.8, 0.95, Math.abs(u.x)) + ss(0.5, 0.35, u.z));
+    // zur Schläfe hin läuft diese Grenze in einem weichen Bogen nach unten (keine Geheimratsecken)
+    if (hair && u.z > 0.35) s = Math.min(s, (u.y - 0.33 + 0.55 * ss(0.55, 0.95, Math.abs(u.x))) * 2 + ss(0.5, 0.35, u.z));
     sd[i] = s;
     if (a !== undefined) { alpha[i] = a; hasAlpha = true; }
     uvs[i * 2] = (th / Math.PI) * 4; uvs[i * 2 + 1] = u.y * 1.6; // Strähnen laufen von oben nach unten
