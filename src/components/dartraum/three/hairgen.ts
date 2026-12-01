@@ -24,7 +24,10 @@ export function headFrame(geo: THREE.BufferGeometry, headSet: Set<number>): Head
 /** Haaransatz-Höhe je nach Winkel um den Kopf (0 = vorne) */
 function hairlineY(th: number, side = -0.38, back = -0.72, front = 0.28) {
   const a = Math.abs(th);
-  return a < 0.42 ? front : a < 1.05 ? lerp(front, side, ss(0.42, 1.05, a)) : lerp(side, back, ss(1.6, 2.7, a));
+  // über den Ohren (seitlich, etwa 1.2 bis 2.0) bleibt der Ansatz oberhalb der Ohrmuschel
+  const ear = 0.06 * Math.exp(-(((a - 1.6) / 0.38) ** 2));
+  const base = a < 0.42 ? front : a < 1.05 ? lerp(front, side, ss(0.42, 1.05, a)) : lerp(side, back, ss(1.9, 2.7, a));
+  return Math.max(base, lerp(base, ear, ss(1.0, 1.25, a) * (1 - ss(1.95, 2.3, a))));
 }
 
 export const HAIR_SHAPES: Record<string, StyleFn> = {
@@ -70,7 +73,7 @@ export function buildShell(geo: THREE.BufferGeometry, f: HeadFrame, fn: StyleFn,
   for (let i = 0; i < n; i++) {
     if (hw[i] < 0.5) continue;
     v.fromBufferAttribute(P, i); u.set((v.x - c.x) / hs.x, (v.y - c.y) / hs.y, (v.z - c.z) / hs.z);
-    if (Math.abs(u.x) > 0.9 && u.y < 0 && u.y > -0.85 && Math.abs(u.z) < 0.5) continue; // Ohren frei
+    if (Math.abs(u.x) > 0.8 && u.y < 0.1 && u.y > -0.9 && Math.abs(u.z) < 0.55) continue; // Ohren frei
     const th = Math.atan2(u.x, u.z);
     const [s, t] = fn(u, th); sd[i] = s;
     uvs[i * 2] = (th / Math.PI) * 4; uvs[i * 2 + 1] = u.y * 1.6; // Strähnen laufen von oben nach unten

@@ -116,6 +116,9 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
   const src = g.attributes.position;
   const P = new THREE.BufferAttribute(new Float32Array(src.count * 3), 3);
   for (let i = 0; i < src.count; i++) P.setXYZ(i, src.getX(i), src.getY(i), src.getZ(i));
+  // Originale Normalen merken: am Kopf (nur gleichmäßig verkleinert) bleiben sie, so bleibt das Gesicht glatt
+  const srcN = g.attributes.normal;
+  const origN = srcN ? Array.from({ length: srcN.count }, (_, i) => new THREE.Vector3(srcN.getX(i), srcN.getY(i), srcN.getZ(i)).normalize()) : null;
   g.setAttribute("position", P); g.deleteAttribute("normal");
   const SI = g.attributes.skinIndex as THREE.BufferAttribute, SW = g.attributes.skinWeight as THREE.BufferAttribute;
   const pos = sk.boneInverses.map((i) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(i).invert()));
@@ -167,6 +170,15 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
     acc.applyMatrix4(m.bindMatrixInverse); P.setXYZ(i, acc.x, acc.y, acc.z);
   }
   P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+  if (origN) {
+    const N = g.attributes.normal as THREE.BufferAttribute, n = new THREE.Vector3(), headIdx = new Set(key.map((k, i) => (k === "Head" || k === "HeadTop_End" ? i : -1)).filter((i) => i >= 0));
+    for (let i = 0; i < N.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (headIdx.has(SI.getComponent(i, k))) w += SW.getComponent(i, k);
+      if (w <= 0) continue;
+      n.fromBufferAttribute(N, i).lerp(origN[i], Math.min(1, w * 1.5)).normalize(); N.setXYZ(i, n.x, n.y, n.z);
+    }
+    N.needsUpdate = true;
+  }
   return g;
 }
 
