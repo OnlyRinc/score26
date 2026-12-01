@@ -78,7 +78,7 @@ describe("Empfehlungen", () => {
   it("Bestwert seit 3 Wochen nicht verbessert -> anderes Spiel", () => {
     const t = [session("2026-11-01", 100), session("2026-11-20", 50), session("2026-11-25", 60), session(TODAY, 70)];
     const r = recommend({ today: TODAY, stats: null, trainings: t, plans: [] });
-    expect(r.find((x) => x.id === "stuck-scoring")?.game).toBe("d99");
+    expect(r.find((x) => x.id === "stuck-scoring")?.game).toBe("countup");
   });
   it("höchstens 3 Empfehlungen", () => {
     const s = stats({ darts: 300, points: 3000, first9Darts: 90, first9Points: 1500, dartsAtDouble: 40, checkouts: 4, count100: 2 });

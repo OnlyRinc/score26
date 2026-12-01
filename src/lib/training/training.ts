@@ -2,8 +2,10 @@
 // dadurch funktioniert Rückgängig wieder durch Entfernen der letzten Eingabe.
 import { evaluateVisit } from "../game/match";
 import { isCheckoutPossible } from "../game/checkout";
+import { EXTRA_INFO, extraDefaults, extraSettingsLabel, summarizeExtra, type ExtraGame, type ExtraSettings } from "./extra";
 
-export type TrainingGame = "c121" | "d99" | "atc" | "bobs27" | "checkout" | "scoring";
+export type BaseGame = "c121" | "d99" | "atc" | "bobs27" | "checkout" | "scoring";
+export type TrainingGame = BaseGame | ExtraGame;
 export type Ring = "any" | "single" | "double" | "triple";
 
 export interface C121Settings { start: number; rounds: number; dartsPerTarget: 3 | 6 | 9; onFail: "stay" | "reset" | "down" }
@@ -19,7 +21,8 @@ export type TrainingSettings =
   | { game: "atc"; s: AtcSettings }
   | { game: "bobs27"; s: Bobs27Settings }
   | { game: "checkout"; s: CheckoutSettings }
-  | { game: "scoring"; s: ScoringSettings };
+  | { game: "scoring"; s: ScoringSettings }
+  | ExtraSettings;
 
 /** Eine Eingabe. Je nach Spiel: Aufnahme-Summe, Treffer-Art eines Darts, Treffer pro Aufnahme ... */
 export interface TrainingEvent {
@@ -46,6 +49,7 @@ export const GAME_INFO: Record<TrainingGame, { name: string; short: string; desc
   bobs27: { name: "Bob's 27", short: "27", desc: "Doppel-Training: D1 bis Bull, Start mit 27 Punkten." },
   checkout: { name: "Checkout-Training", short: "CO", desc: "Zufällige Finishes, so viele wie möglich auschecken." },
   scoring: { name: "Scoring", short: "Ø", desc: "Feste Anzahl Aufnahmen, danach zählt dein Average." },
+  ...EXTRA_INFO,
 };
 
 export const RING_LABEL: Record<Ring, string> = { any: "Egal", single: "Single", double: "Doppel", triple: "Triple" };
@@ -58,6 +62,7 @@ export function defaultSettings(game: TrainingGame): TrainingSettings {
     case "bobs27": return { game, s: { stopAtZero: true } };
     case "checkout": return { game, s: { min: 61, max: 100, rounds: 20, darts: 3, targets: [] } };
     case "scoring": return { game, s: { visits: 30 } };
+    default: return extraDefaults(game);
   }
 }
 
@@ -283,6 +288,7 @@ export function summarize(t: TrainingSettings, events: TrainingEvent[]): Summary
     case "bobs27": return summaryBobs(t.s, events);
     case "checkout": return summaryCheckout(t.s, events);
     case "scoring": return summaryScoring(t.s, events);
+    default: return summarizeExtra(t, events);
   }
 }
 
@@ -295,5 +301,6 @@ export function settingsLabel(t: TrainingSettings): string {
     case "bobs27": return t.s.stopAtZero ? "Ende bei 0" : "Bis zum Ende";
     case "checkout": return `${t.s.min}–${t.s.max} · ${t.s.rounds} Finishes · ${t.s.darts} Darts`;
     case "scoring": return `${t.s.visits} Aufnahmen`;
+    default: return extraSettingsLabel(t);
   }
 }

@@ -6,6 +6,7 @@ import { displayName } from "@/lib/store/tournamentHelpers";
 import {
   GAME_INFO, RING_LABEL, defaultSettings, randomCheckoutTargets, type Ring, type TrainingGame, type TrainingSettings,
 } from "@/lib/training/training";
+import { ExtraSettingsEditor } from "@/components/training/ExtraSettings";
 import { Button, Card, Loading, Page, PageHeader, Segmented, Stepper, cx, inputCls } from "@/components/ui";
 
 export default function NewTrainingPage() {
@@ -149,5 +150,7 @@ function SettingsEditor({ value: t, onChange }: { value: TrainingSettings; onCha
       const s = t.s;
       return <Row label="Aufnahmen"><Segmented value={s.visits} options={[10, 20, 30, 50].map((v) => ({ value: v, label: String(v) }))} onChange={(visits) => onChange({ game: "scoring", s: { visits } })} /></Row>;
     }
+    default:
+      return <ExtraSettingsEditor value={t} onChange={onChange} />;
   }
 }
