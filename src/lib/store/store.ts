@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import type { MatchSetup, Visit } from "@/lib/game";
 import { DEFAULT_TIEBREAKERS } from "@/lib/tournament";
-import type { FixtureResult, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
+import type { FixtureResult, PlanItem, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
 import type { TrainingEvent, TrainingSettings } from "@/lib/training/training";
 
 export interface AppState {
@@ -12,7 +12,12 @@ export interface AppState {
   matches: Record<string, StoredMatch>;
   tournaments: Record<string, Tournament>;
   trainings: Record<string, TrainingSession>;
+  plans: Record<string, PlanItem>;
   settings: Settings;
+
+  addPlan(p: Omit<PlanItem, "id" | "createdAt">): string;
+  updatePlan(id: string, p: Partial<PlanItem>): void;
+  deletePlan(id: string): void;
 
   createTraining(settings: TrainingSettings, playerId: string | undefined, playerName: string): string;
   addTrainingEvent(id: string, e: TrainingEvent): void;
@@ -48,6 +53,7 @@ export const useStore = create<AppState>()(
       matches: {},
       tournaments: {},
       trainings: {},
+      plans: {},
       settings: { inputMode: "total", speech: false, handicapPointsPer10: 50, askDoubles: true },
 
       addPlayer(p) {
@@ -181,6 +187,22 @@ export const useStore = create<AppState>()(
           const trainings = { ...s.trainings };
           delete trainings[id];
           return { trainings };
+        });
+      },
+
+      addPlan(p) {
+        const id = nanoid(10);
+        set((s) => ({ plans: { ...s.plans, [id]: { ...p, id, createdAt: Date.now() } } }));
+        return id;
+      },
+      updatePlan(id, p) {
+        set((s) => (s.plans[id] ? { plans: { ...s.plans, [id]: { ...s.plans[id], ...p } } } : s));
+      },
+      deletePlan(id) {
+        set((s) => {
+          const plans = { ...s.plans };
+          delete plans[id];
+          return { plans };
         });
       },
 
