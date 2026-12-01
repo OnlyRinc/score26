@@ -82,7 +82,9 @@ export const HAIR_SHAPES: Record<string, StyleFn> = {
     const a = Math.abs(th), part = 0.35 + 0.1 * Math.exp(-((th / 0.22) ** 2)) - 0.02 * Math.abs(Math.sin(th * 12)) ** 4;
     const hl = a < 0.45 ? part : lerp(part, -0.6, ss(0.45, 1.15, a));
     const groove = 0.03 * Math.exp(-((th / 0.06) ** 2)) * ss(0.4, 0.9, u.y);
-    return [u.y - hl, 0.07 + 0.07 * ss(-0.2, 0.9, u.y) - groove];
+    // an den Ecken (Schläfen) mehr Volumen, damit es nicht wie ein Topfschnitt aussieht
+    const corner = 0.08 * ss(0.35, 0.8, a) * (1 - ss(1.3, 1.8, a)) * ss(0.6, 0.1, u.y);
+    return [u.y - hl, 0.07 + 0.07 * ss(-0.2, 0.9, u.y) + corner - groove];
   },
 };
 
@@ -223,8 +225,8 @@ export function buildHair(geo: THREE.BufferGeometry, f: HeadFrame, style: string
     if (g) out.push({ geo: g, tex: sh.tex, alpha: !!g.attributes.color });
   }
   const et = spec.extraTex ?? "hair", longEnd = Math.min(-1.3, r.shoulderY - 0.25);
-  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, longEnd, 0.12, 1.95, 0, 0.045, 0.22, 0.025), tex: et });
-  if (spec.extra === "curtain-curly") out.push({ geo: curtain(f, r, longEnd + 0.15, 0.32, 1.95, 0.04, 0.06, 0.05, 0.07), tex: et });
+  if (spec.extra === "curtain-long") out.push({ geo: curtain(f, r, longEnd, 0.12, 2.15, 0, 0.045, 0.22, 0.025), tex: et });
+  if (spec.extra === "curtain-curly") out.push({ geo: curtain(f, r, longEnd + 0.15, 0.32, 2.15, 0.04, 0.06, 0.05, 0.07), tex: et });
   if (spec.extra === "curtain-bob") out.push({ geo: curtain(f, r, -0.92, 0, 1.95, 0.08, 0.012, 0, 0, false), tex: et });
   if (spec.extra === "ponytail") {
     const path: [number, number, number][] = [[0, 0.28, -0.98], [0, 0.22, -1.22], [0, -0.1, -1.36], [0, -0.6, -1.32], [0, -1.05, -1.2], [0, -1.4, -1.1]];
