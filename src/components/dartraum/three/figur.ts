@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { Look } from "@/lib/dartraum/catalog";
+import { HAIR_COLORS, type Look } from "@/lib/dartraum/catalog";
 import { buildDart, type Pose3D } from "./character";
 
 const BASE = "/models/dartraum/";
@@ -169,6 +169,67 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
   return g;
 }
 
+// ---------------- Haare und Bärte ----------------
+/** Ein Aufsatz am Kopf: Datei (ganze Szene) oder ein Teil daraus; wird automatisch auf den Kopf angepasst */
+interface Piece { file: string; node?: string; kind: "hair" | "beard"; /** Feinjustierung: Größe und Verschiebung in Kopfbreiten */ scale?: number; dx?: number; dy?: number; dz?: number }
+// Platzhalter aus dem Quaternius-Paket, bis Felix' eigene Teile im gleichen Stil da sind (dann nur die Datei tauschen)
+const HAIR_PIECES: Record<string, Piece> = {
+  short: { file: "hair.glb", node: "Hair_SimpleParted", kind: "hair" },
+  buzz: { file: "hair.glb", node: "Hair_Buzzed", kind: "hair" },
+};
+const BEARD_PIECES: Record<string, Piece> = {
+  full: { file: "hair.glb", node: "Hair_Beard", kind: "beard" },
+};
+const pieceFiles = new Map<string, Promise<THREE.Group>>();
+function loadPiece(p: Piece): Promise<THREE.Object3D | null> {
+  let f = pieceFiles.get(p.file);
+  if (!f) {
+    const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
+    f = l.loadAsync(BASE + p.file).then((g) => g.scene);
+    f.catch(() => pieceFiles.delete(p.file));
+    pieceFiles.set(p.file, f);
+  }
+  return f.then((scene) => {
+    const src = p.node ? scene.getObjectByName(p.node) : scene;
+    if (!src) return null;
+    const o = src.clone(true);
+    // Lage aus der Datei übernehmen, aber ohne Eltern
+    src.updateWorldMatrix(true, false); o.matrix.copy(src.matrixWorld); o.matrix.decompose(o.position, o.quaternion, o.scale);
+    return o;
+  }, () => null);
+}
+
+/** Maße des Kopfes in Weltkoordinaten (Ruhelage), aus allen Punkten, die am Kopf-Knochen hängen */
+function headBox(model: THREE.Object3D): THREE.Box3 {
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return;
+    const P = m.geometry.attributes.position, SI = m.geometry.attributes.skinIndex, SW = m.geometry.attributes.skinWeight;
+    const headIdx = new Set(m.skeleton.bones.map((b, i) => (/Head(Top)?(_End)?$/.test(short(b.name)) ? i : -1)).filter((i) => i >= 0));
+    for (let i = 0; i < P.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (headIdx.has(SI.getComponent(i, k))) w += SW.getComponent(i, k);
+      // Positionen sind komprimiert: erst durch das Skelett (Ruhelage) in echte Lage bringen
+      if (w > 0.6) { v.fromBufferAttribute(P, i); m.applyBoneTransform(i, v); box.expandByPoint(v.applyMatrix4(m.matrixWorld)); }
+    }
+  });
+  return box;
+}
+
+/** Aufsatz so skalieren und setzen, dass er zum Kopf passt (Weltkoordinaten) */
+function fitPiece(o: THREE.Object3D, head: THREE.Box3, p: Piece) {
+  o.updateMatrixWorld(true);
+  const pb = new THREE.Box3().setFromObject(o), ps = pb.getSize(new THREE.Vector3()), hs = head.getSize(new THREE.Vector3());
+  const hc = head.getCenter(new THREE.Vector3());
+  const k = ((p.kind === "hair" ? hs.x * 1.08 : hs.x * 0.78) / Math.max(1e-6, ps.x)) * (p.scale ?? 1);
+  o.scale.multiplyScalar(k); o.position.multiplyScalar(k); o.updateMatrixWorld(true);
+  pb.setFromObject(o); const pc = pb.getCenter(new THREE.Vector3());
+  const off = new THREE.Vector3(hc.x - pc.x, 0, 0);
+  if (p.kind === "hair") { off.y = head.max.y + hs.y * 0.03 - pb.max.y; off.z = hc.z - pc.z - hs.z * 0.04; }
+  else { off.y = head.min.y + hs.y * 0.5 - pb.max.y; off.z = head.max.z - pb.max.z + hs.z * 0.02; }
+  off.x += (p.dx ?? 0) * hs.x; off.y += (p.dy ?? 0) * hs.x; off.z += (p.dz ?? 0) * hs.x;
+  o.position.add(off);
+}
+
 // ---------------- Figur ----------------
 export interface Player {
   root: THREE.Group;
@@ -203,6 +264,31 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
   const S = look.hand === "l" ? "Left" : "Right", O = S === "Left" ? "Right" : "Left", sx = S === "Left" ? 1 : -1;
   const head = bone("Head"), handR = bone(`${S}Hand`);
   root.updateMatrixWorld(true);
+
+  // Haare und Bart: werden nachgeladen und in Ruhelage an den Kopf-Knochen gehängt
+  let alive = true;
+  const hBox = headBox(model);
+  const headRestInv = head.matrixWorld.clone().invert();
+  const tint = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1]);
+  for (const piece of [HAIR_PIECES[look.hair], BEARD_PIECES[look.beard]]) {
+    if (!piece) continue;
+    loadPiece(piece).then((o) => {
+      if (!o || !alive) return;
+      fitPiece(o, hBox, piece);
+      o.traverse((c) => {
+        const m = c as THREE.Mesh; if (!m.isMesh) return;
+        const src = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+        const mat = track(src.clone()); mat.color.copy(tint); mat.roughness = 0.75; mat.metalness = 0;
+        if (mat.map) { mat.map = null; } // Farbe kommt von der Haarfarbe
+        m.material = mat; m.castShadow = true; m.frustumCulled = false;
+      });
+      // Lage relativ zum Kopf in Ruhelage
+      o.updateMatrixWorld(true);
+      const local = headRestInv.clone().multiply(o.matrixWorld);
+      local.decompose(o.position, o.quaternion, o.scale);
+      head.add(o);
+    });
+  }
 
   // Dart in der Wurfhand (Größe in Metern, unabhängig vom Modell-Maßstab)
   const dart = buildDart(look.darts, 1.1);
@@ -305,6 +391,6 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
     handWorld: (v) => { handR.updateWorldMatrix(true, false); return handR.getWorldPosition(v); },
     headWorld: (v) => { head.updateWorldMatrix(true, false); head.getWorldPosition(v); return v.add(tmp.set(0, 0.45, 0)); },
     update,
-    dispose: () => { mixer.stopAllAction(); disposables.forEach((d) => d.dispose()); },
+    dispose: () => { alive = false; mixer.stopAllAction(); disposables.forEach((d) => d.dispose()); },
   };
 }
