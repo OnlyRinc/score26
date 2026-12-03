@@ -220,6 +220,13 @@ export const STANDARD_ROUTES: Record<number, string> = {
   41: "9 D16",
 };
 
+/** Nach dem ersten Dart direkt Doppel vorwählen, wenn der Rest mit einem Doppel (oder Bull) ausgecheckt werden kann */
+export function suggestDoubleNext(target: number, darts: Dart[]): boolean {
+  if (!darts.length || darts.length >= 3) return false;
+  const rest = target - darts.reduce((a, d) => a + dartValue(d), 0);
+  return rest === 50 || (rest >= 2 && rest <= 40 && rest % 2 === 0);
+}
+
 /** Üblicher Weg zum Vergleich */
 export function standardRoute(target: number): string {
   if (STANDARD_ROUTES[target]) return STANDARD_ROUTES[target];

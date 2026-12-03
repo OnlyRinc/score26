@@ -7,16 +7,17 @@ import { GAME_INFO, settingsLabel, summarize, type TrainingGame } from "@/lib/tr
 import { Empty, cx } from "@/components/ui";
 import { Pill, SectionTitle, startHref, type Who } from "./shared";
 
-const GAMES = Object.keys(GAME_INFO) as TrainingGame[];
+/** Ziel-Check und Checkout-Trainer haben einen eigenen Reiter */
+export const TOOL_GAMES: TrainingGame[] = ["aimcheck", "cocards"];
+const GAMES = (Object.keys(GAME_INFO) as TrainingGame[]).filter((g) => !TOOL_GAMES.includes(g));
 
 export function GamesView({ who, trainings }: { who: Who | null; trainings: TrainingSession[] }) {
-  const deleteTraining = useStore((s) => s.deleteTraining);
-  const recent = [...trainings].sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
+  const games = trainings.filter((t) => !TOOL_GAMES.includes(t.settings.game));
   return (
     <div>
       <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {GAMES.map((g) => {
-          const count = trainings.filter((t) => t.finishedAt && t.settings.game === g).length;
+          const count = games.filter((t) => t.finishedAt && t.settings.game === g).length;
           return (
             <Link key={g} href={who ? startHref(g, who) : `/training/new/?game=${g}`} className="tile group flex gap-4 rounded-3xl border border-line bg-gradient-to-br from-pink-dark/25 to-surface p-5">
               <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-pink/30 bg-pink/20 font-display text-2xl font-bold text-pink neon-text">{GAME_INFO[g].short}</div>
@@ -44,7 +45,18 @@ export function GamesView({ who, trainings }: { who: Who | null; trainings: Trai
       </div>
 
       <SectionTitle>Verlauf</SectionTitle>
-      {recent.length === 0 ? <Empty>Noch keine Trainings. Wähle oben ein Spiel.</Empty> : (
+      <HistoryList trainings={games} empty="Noch keine Trainings. Wähle oben ein Spiel." />
+    </div>
+  );
+}
+
+/** Letzte Trainings mit Ergebnis, antippen öffnet sie */
+export function HistoryList({ trainings, empty }: { trainings: TrainingSession[]; empty: string }) {
+  const deleteTraining = useStore((s) => s.deleteTraining);
+  const recent = [...trainings].sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
+  return (
+    <>
+      {recent.length === 0 ? <Empty>{empty}</Empty> : (
         <div className="space-y-2">
           {recent.map((t) => {
             const s = summarize(t.settings, t.events);
@@ -63,6 +75,6 @@ export function GamesView({ who, trainings }: { who: Who | null; trainings: Trai
           })}
         </div>
       )}
-    </div>
+    </>
   );
 }

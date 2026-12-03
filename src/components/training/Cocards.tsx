@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { Dart } from "@/lib/game";
 import type { TrainingEvent } from "@/lib/training/training";
 import {
-  checkRoute, computeCocards, entryComplete, parseRoute, routeToText, shuffle, standardRoute,
+  checkRoute, computeCocards, entryComplete, suggestDoubleNext, parseRoute, routeToText, shuffle, standardRoute,
   type CardResult, type CocardsSettings,
 } from "@/lib/training/cocards";
 import type { TrainingSession } from "@/lib/store/types";
@@ -115,6 +115,7 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
           <div className="min-h-0 flex-1">
             <DartPad
               darts={darts}
+              nextMult={target !== null && suggestDoubleNext(target, darts) ? 2 : 1}
               onDart={(d) => {
                 if (target === null) return;
                 const nd = [...darts, d];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ROUTES, buildDeck, cardPool, checkRoute, computeCocards, entryComplete, lastWrongCards, parseRoute, routeToText, standardRoute,
+  STANDARD_ROUTES, buildDeck, suggestDoubleNext, cardPool, checkRoute, computeCocards, entryComplete, lastWrongCards, parseRoute, routeToText, standardRoute,
   type CocardsSettings,
 } from "./cocards";
 import { summarize } from "./training";
@@ -93,6 +93,18 @@ describe("Tabelle der üblichen Wege", () => {
       expect(checkRoute(n, parseRoute(r)), `${n}: ${r}`).toEqual({ ok: true, reason: "" });
       expect(routeToText(parseRoute(r))).toBe(r);
     }
+  });
+});
+
+describe("Doppel vorwählen", () => {
+  it("springt nach dem Vorbereitungsdart auf Doppel", () => {
+    expect(suggestDoubleNext(60, route("20"))).toBe(true); // Rest 40
+    expect(suggestDoubleNext(100, route("T20"))).toBe(true); // Rest 40
+    expect(suggestDoubleNext(110, route("T20"))).toBe(true); // Rest 50 = Bull
+    expect(suggestDoubleNext(170, route("T20"))).toBe(false); // Rest 110
+    expect(suggestDoubleNext(170, route("T20 T20"))).toBe(true);
+    expect(suggestDoubleNext(61, route("20"))).toBe(false); // Rest 41
+    expect(suggestDoubleNext(60, [])).toBe(false);
   });
 });
 
