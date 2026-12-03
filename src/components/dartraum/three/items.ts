@@ -65,6 +65,8 @@ const BUILD: Record<string, Builder> = {
     h.put("table_low", 0, 0, 0, 0.6);
     h.cyl(0.035, 0.03, 0.12, h.M("#f6c44a", { transparent: true, opacity: 0.85, roughness: 0.1 }), 0.25, 0.36, 0.1, 12);
   },
+  bistro: (h) => { h.put("table_round_A_small_decorated", 0, 0, 0, 0.75); },
+  fridge: (h) => { h.put("fridge_A_decorated", 0, -0.08, 0, 0.55); },
   sidetable: (h) => { h.put("cabinet_small_decorated", 0, 0, 0, 0.6); },
   sideboard: (h) => { h.put("cabinet_medium_decorated", 0, 0, 0, 0.75); },
   bar: (h, _c, style) => {

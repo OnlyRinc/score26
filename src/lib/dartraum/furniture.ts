@@ -46,6 +46,8 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "sidetable", name: "Kommode", cat: "tische", price: 140, w: 0.6, d: 0.6 },
   { id: "sideboard", name: "Sideboard", cat: "tische", price: 220, w: 1.5, d: 0.75 },
   { id: "bar", name: "Bar", cat: "tische", price: 600, w: 1.4, d: 1.55, desc: "Mit Getränken. Dein Spieler holt sich hier was.", use: { kind: "drink", dx: 0, dz: 1.15, face: P, lift: 0, approach: [0, 1.5] } },
+  { id: "bistro", name: "Bistrotisch", cat: "tische", price: 180, w: 1.1, d: 1.1, desc: "Runder Stehtisch mit Gläsern." },
+  { id: "fridge", name: "Bierkühlschrank", cat: "tische", price: 350, w: 1.1, d: 1.25, desc: "Gut gefüllt. Dein Spieler holt sich hier was.", use: { kind: "drink", dx: 0, dz: 1.05, face: P, lift: 0, approach: [0, 1.4] } },
   // Deko und Licht
   { id: "plant", name: "Kaktus groß", cat: "deko", price: 0, w: 0.7, d: 0.7 },
   { id: "plant_small", name: "Kaktus klein", cat: "deko", price: 30, w: 0.4, d: 0.4 },
@@ -115,7 +117,7 @@ export const LAYOUT_PRESETS: { id: string; name: string; style: number; desc: st
     id: "lounge", name: "Lounge", style: 2, desc: "Couch, Bar und Neon.",
     make: () => [item("surround", 0, 0), item("mat", 0, 0), item("ledring", 0, 0), item("plant", 0.5, 0.5), item("rug", 2.35, 5.6, 1), item("couch", 0.62, 5.6, 1),
       item("coffeetable", 2.25, 5.6, 1), item("lamp", 0.4, 7.45), item("sidetable", 0.42, 3.55, 1), item("bar", 7.05, 5.95, 3), item("barstool", 6.1, 5.35), item("barstool", 6.1, 6.65),
-      item("neon", 6.6, 0), item("poster", 2.95, 0), item("chalkboard", 0, 2.2, 1)],
+      item("neon", 6.6, 0), item("poster", 2.95, 0), item("chalkboard", 0, 2.2, 1), item("fridge", 7.3, 3.95, 3), item("bistro", 4.5, 6.9)],
   },
   {
     id: "fluencer", name: "Dartfluencer", style: 3, desc: "Streaming-Setup mit Kamera und Ringlicht.",
