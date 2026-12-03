@@ -217,6 +217,18 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
   const fileRef = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<{ img: HTMLImageElement; url: string } | null>(null);
   const closePicked = () => { if (picked) URL.revokeObjectURL(picked.url); setPicked(null); };
+  const [avatarMsg, setAvatarMsg] = useState("");
+
+  // Profilbild sofort speichern, ohne extra auf „Speichern“ zu drücken
+  const saveAvatar = async (v: string | null) => {
+    setD((x) => ({ ...x, avatar: v }));
+    setAvatarMsg("Wird gespeichert …");
+    const err = await saveProfile(userId, { avatar: v });
+    if (err) { setAvatarMsg(err); setD((x) => ({ ...x, avatar: saved.avatar })); return; }
+    setSaved((x) => ({ ...x, avatar: v }));
+    cacheAvatar(v);
+    setAvatarMsg(v ? "Profilbild gespeichert." : "Profilbild entfernt.");
+  };
 
   useEffect(() => {
     let alive = true;
@@ -263,7 +275,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      {picked && <AvatarCropper img={picked.img} url={picked.url} onCancel={closePicked} onDone={(v) => { set({ avatar: v }); closePicked(); }} />}
+      {picked && <AvatarCropper img={picked.img} url={picked.url} onCancel={closePicked} onDone={(v) => { closePicked(); saveAvatar(v); }} />}
       {recovery && <PasswordCard recovery />}
       <Card>
         <div className="flex items-center gap-4">
@@ -280,7 +292,10 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
             )}
           </div>
         </div>
-        {d.avatar && <button type="button" className="mt-3 text-sm text-muted underline" onClick={() => set({ avatar: null })}>Profilbild entfernen</button>}
+        {(d.avatar || avatarMsg) && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          {d.avatar && <button type="button" className="text-muted underline" onClick={() => saveAvatar(null)}>Profilbild entfernen</button>}
+          {avatarMsg && <span className={avatarMsg.startsWith("Profilbild") || avatarMsg.startsWith("Wird") ? "text-cyan" : "text-live"}>{avatarMsg}</span>}
+        </div>}
       </Card>
 
       <ProfileStats playerId={linked?.id ?? null} />
