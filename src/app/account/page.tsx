@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, Field, Loading, Page, PageHeader, cx, inputCls } from "@/components/ui";
-import { loadProfile, saveProfile, sendCode, signOut, useAuth, validEmail, verifyCode, type Profile } from "@/lib/cloud/auth";
+import {
+  MIN_PASSWORD, loadProfile, saveProfile, sendCode, sendPasswordReset, setPassword, signInPassword, signOut, signUpPassword,
+  useAuth, validEmail, verifyCode, type Profile,
+} from "@/lib/cloud/auth";
 import { useHydrated, useStore } from "@/lib/store/store";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import { playerHistory } from "@/lib/store/history";
@@ -17,7 +20,7 @@ export default function AccountPage() {
       {!auth.available ? (
         <Card><p className="text-muted">Die Anmeldung ist gerade nicht verfügbar.</p></Card>
       ) : auth.user ? (
-        <SignedIn userId={auth.user.id} email={auth.user.email ?? ""} />
+        <SignedIn userId={auth.user.id} email={auth.user.email ?? ""} recovery={auth.recovery} />
       ) : (
         <SignIn />
       )}
@@ -25,10 +28,16 @@ export default function AccountPage() {
   );
 }
 
+type Mode = "login" | "signup" | "forgot" | "link" | "sent";
+
 function SignIn() {
+  const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
+  const [password, setPw] = useState("");
+  const [password2, setPw2] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [sentText, setSentText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,13 +50,34 @@ function SignIn() {
     }
   }, []);
 
-  const send = async () => {
+  const go = (m: Mode) => { setMode(m); setError(""); };
+  const run = async (fn: () => Promise<void>) => {
     if (!validEmail(email)) { setError("Diese E-Mail-Adresse sieht nicht richtig aus."); return; }
     setBusy(true); setError("");
-    const err = await sendCode(email);
-    setBusy(false);
-    if (err) setError(err); else { setStep("code"); setCode(""); }
+    try { await fn(); } finally { setBusy(false); }
   };
+
+  const submit = () => run(async () => {
+    if (mode === "login") {
+      const err = await signInPassword(email, password);
+      if (err) setError(err);
+    } else if (mode === "signup") {
+      if (password.length < MIN_PASSWORD) { setError(`Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`); return; }
+      if (password !== password2) { setError("Die beiden Passwörter sind nicht gleich."); return; }
+      const r = await signUpPassword(email, password);
+      if (r.error) setError(r.error);
+      else if (r.needsConfirm) { setSentText("Fast geschafft! Wir haben dir eine E-Mail geschickt. Tippe auf den Link darin, um dein Konto zu bestätigen. Danach kannst du dich mit deinem Passwort anmelden."); go("sent"); }
+    } else if (mode === "forgot") {
+      const err = await sendPasswordReset(email);
+      if (err) setError(err);
+      else { setSentText("Wir haben dir eine E-Mail geschickt. Tippe auf den Link darin, dann kannst du ein neues Passwort festlegen."); go("sent"); }
+    } else if (mode === "link") {
+      const err = await sendCode(email);
+      if (err) setError(err);
+      else { setSentText("Wir haben dir eine E-Mail geschickt. Tippe auf den Link darin, oder gib den Code ein, falls einer drinsteht."); setCode(""); go("sent"); }
+    }
+  });
+
   const verify = async () => {
     setBusy(true); setError("");
     const err = await verifyCode(email, code);
@@ -55,41 +85,117 @@ function SignIn() {
     if (err) setError(err);
   };
 
+  const title = { login: "Anmelden", signup: "Konto erstellen", forgot: "Passwort vergessen", link: "Per E-Mail-Link", sent: "Schau in deine E-Mails" }[mode];
+  const pwField = (label: string, value: string, set: (v: string) => void, auto: string) => (
+    <Field label={label}>
+      <div className="relative">
+        <input aria-label={label} className={cx(inputCls, "pr-20")} type={showPw ? "text" : "password"} autoComplete={auto} value={value} onChange={(e) => set(e.target.value)} />
+        <button type="button" className="absolute inset-y-0 right-3 text-sm text-muted" aria-label={showPw ? "Passwort verbergen" : "Passwort zeigen"} onClick={() => setShowPw((x) => !x)}>{showPw ? "Verbergen" : "Zeigen"}</button>
+      </div>
+    </Field>
+  );
+
   return (
     <div className="mx-auto max-w-md space-y-4">
       <Card>
-        <h2 className="font-display text-2xl uppercase">Anmelden</h2>
-        <p className="mt-1 text-muted">
-          Mit einem Konto sind deine Spiele, Trainings und Statistiken später auf allen Geräten da. Ein Passwort brauchst du nicht: Wir schicken dir eine E-Mail zum Anmelden.
-        </p>
-        {step === "email" ? (
-          <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <h2 className="font-display text-2xl uppercase">{title}</h2>
+        {mode === "login" && <p className="mt-1 text-muted">Mit einem Konto sind deine Spiele, Trainings und Statistiken später auf allen Geräten da.</p>}
+
+        {mode === "sent" ? (
+          <div className="mt-3 space-y-3">
+            <p className="text-sm">{sentText} Die E-Mail geht an <span className="font-semibold text-pink">{email.trim()}</span>. Schau auch im Spam-Ordner nach.</p>
+            {sentText.includes("Code") && (
+              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); verify(); }}>
+                <Field label="Code aus der E-Mail (falls vorhanden)">
+                  <input
+                    className={cx(inputCls, "text-center font-display text-3xl tracking-[0.4em] tabular")}
+                    inputMode="numeric" autoComplete="one-time-code" maxLength={10} placeholder="––––––"
+                    value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                </Field>
+                <Button type="submit" variant="primary" className="w-full" disabled={busy || code.length < 6}>{busy ? "Wird geprüft …" : "Anmelden"}</Button>
+              </form>
+            )}
+            <button type="button" className="text-sm text-muted underline" onClick={() => go("login")}>Zurück zur Anmeldung</button>
+          </div>
+        ) : (
+          <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <Field label="E-Mail-Adresse">
               <input className={inputCls} type="email" inputMode="email" autoComplete="email" placeholder="name@beispiel.de" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
-            <Button type="submit" variant="primary" className="w-full" disabled={busy || !email.trim()}>{busy ? "Wird gesendet …" : "E-Mail schicken"}</Button>
-          </form>
-        ) : (
-          <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); verify(); }}>
-            <p className="text-sm">Wir haben eine E-Mail an <span className="font-semibold text-pink">{email.trim()}</span> geschickt. Tippe auf den Link darin, oder gib den Code ein, falls einer drinsteht. Schau auch im Spam-Ordner nach.</p>
-            <Field label="Code aus der E-Mail (falls vorhanden)">
-              <input
-                className={cx(inputCls, "text-center font-display text-3xl tracking-[0.4em] tabular")}
-                inputMode="numeric" autoComplete="one-time-code" maxLength={10} placeholder="––––––"
-                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              />
-            </Field>
-            <Button type="submit" variant="primary" className="w-full" disabled={busy || code.length < 6}>{busy ? "Wird geprüft …" : "Anmelden"}</Button>
-            <div className="flex justify-between text-sm">
-              <button type="button" className="text-muted underline" onClick={() => { setStep("email"); setError(""); }}>Andere E-Mail</button>
-              <button type="button" className="text-muted underline" disabled={busy} onClick={send}>Nochmal schicken</button>
+            {mode === "login" && pwField("Passwort", password, setPw, "current-password")}
+            {mode === "signup" && <>
+              {pwField(`Passwort (mindestens ${MIN_PASSWORD} Zeichen)`, password, setPw, "new-password")}
+              {pwField("Passwort wiederholen", password2, setPw2, "new-password")}
+            </>}
+            {mode === "forgot" && <p className="text-sm text-muted">Wir schicken dir einen Link, mit dem du ein neues Passwort festlegen kannst.</p>}
+            {mode === "link" && <p className="text-sm text-muted">Ohne Passwort: Wir schicken dir eine E-Mail, mit der du dich anmeldest. Gibt es noch kein Konto, wird eins angelegt.</p>}
+            <Button type="submit" variant="primary" className="w-full" disabled={busy || !email.trim() || ((mode === "login" || mode === "signup") && !password)}>
+              {busy ? "Einen Moment …" : { login: "Anmelden", signup: "Konto erstellen", forgot: "Link schicken", link: "E-Mail schicken" }[mode]}
+            </Button>
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              {mode === "login" ? <>
+                <button type="button" className="text-muted underline" onClick={() => go("forgot")}>Passwort vergessen?</button>
+                <button type="button" className="text-muted underline" onClick={() => go("link")}>Ohne Passwort per E-Mail</button>
+              </> : (
+                <button type="button" className="text-muted underline" onClick={() => go("login")}>Zurück zur Anmeldung</button>
+              )}
             </div>
           </form>
         )}
         {error && <p role="alert" className="mt-3 rounded-xl border border-live/40 bg-live/10 p-3 text-sm text-live">{error}</p>}
       </Card>
+      {mode === "login" && (
+        <Card className="text-center">
+          <p className="text-muted">Neu bei Score26?</p>
+          <Button className="mt-2 w-full" onClick={() => go("signup")}>Konto erstellen</Button>
+        </Card>
+      )}
       <p className="text-center text-sm text-muted">Mit Google anmelden kommt bald dazu.</p>
     </div>
+  );
+}
+
+function PasswordCard({ recovery }: { recovery: boolean }) {
+  const [open, setOpen] = useState(recovery);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [ok, setOk] = useState(false);
+  useEffect(() => { if (recovery) setOpen(true); }, [recovery]);
+
+  const save = async () => {
+    setOk(false);
+    if (pw.length < MIN_PASSWORD) { setMsg(`Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`); return; }
+    if (pw !== pw2) { setMsg("Die beiden Passwörter sind nicht gleich."); return; }
+    setBusy(true); setMsg("");
+    const err = await setPassword(pw);
+    setBusy(false);
+    if (err) setMsg(err); else { setOk(true); setMsg("Dein neues Passwort ist gespeichert."); setPw(""); setPw2(""); }
+  };
+
+  return (
+    <Card className={cx(recovery && !ok && "border-pink/60")}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-2xl uppercase">Passwort</h2>
+        {!open && <Button size="sm" onClick={() => setOpen(true)}>Ändern</Button>}
+      </div>
+      {recovery && !ok && <p className="mt-1 text-pink">Lege jetzt dein neues Passwort fest.</p>}
+      {!open && <p className="mt-1 text-sm text-muted">Hast du dich bisher per E-Mail-Link angemeldet, kannst du hier ein Passwort festlegen.</p>}
+      {open && (
+        <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <Field label={`Neues Passwort (mindestens ${MIN_PASSWORD} Zeichen)`}>
+            <input className={inputCls} type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(""); }} />
+          </Field>
+          <Field label="Neues Passwort wiederholen">
+            <input className={inputCls} type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(""); }} />
+          </Field>
+          <Button type="submit" variant="primary" className="w-full" disabled={busy || !pw}>{busy ? "Wird gespeichert …" : "Passwort speichern"}</Button>
+        </form>
+      )}
+      {msg && <p className={cx("mt-2 text-sm", ok ? "text-cyan" : "text-live")}>{msg}</p>}
+    </Card>
   );
 }
 
@@ -100,7 +206,7 @@ const toDraft = (p: Profile | null): Draft => ({
 });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify({ ...a, name: a.name.trim(), model: a.model.trim() }) === JSON.stringify({ ...b, name: b.name.trim(), model: b.model.trim() });
 
-function SignedIn({ userId, email }: { userId: string; email: string }) {
+function SignedIn({ userId, email, recovery }: { userId: string; email: string; recovery: boolean }) {
   const players = useStore((s) => s.players);
   const addPlayer = useStore((s) => s.addPlayer);
   const [saved, setSaved] = useState<Draft>(toDraft(null));
@@ -154,6 +260,7 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
+      {recovery && <PasswordCard recovery />}
       <Card>
         <div className="flex items-center gap-4">
           <button type="button" onClick={() => fileRef.current?.click()} className="group relative shrink-0" aria-label="Profilbild ändern">
@@ -201,6 +308,7 @@ function SignedIn({ userId, email }: { userId: string; email: string }) {
           </form>
         )}
       </Card>
+      {!recovery && <PasswordCard recovery={false} />}
       <Button className="w-full" onClick={() => signOut()}>Abmelden</Button>
     </div>
   );
