@@ -9,7 +9,7 @@ import { addDays, dayKey, isPlanDone, parseDay, planTitle, playerKeyOf, recommen
 import { TOPIC_LABEL, tipOfDay } from "@/lib/training/knowledge";
 import { Loading, Page, Wordmark, cx } from "@/components/ui";
 import { startHref, type Who } from "@/components/training/shared";
-import { IconArrow, IconBook, IconCalendar, IconCheck, IconFlame, IconPlay, IconTrash, IconTrophy } from "@/components/icons";
+import { IconArrow, IconBook, IconCalendar, IconCheck, IconFlame, IconPlay, IconTrash, IconTrophy, IconUser } from "@/components/icons";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -94,11 +94,16 @@ export default function Home() {
             {greeting(now.getHours())}{who ? <>, <span className="text-pink">{who.name}</span></> : ""}
           </h1>
         </div>
-        {streak > 0 && (
-          <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-pink/40 bg-pink/10 px-3 py-1.5 text-sm font-semibold" title="Trainingstage in Folge">
-            <IconFlame className="h-5 w-5 text-pink" />{streak} {streak === 1 ? "Tag" : "Tage"}
-          </div>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {streak > 0 && (
+            <div className="flex items-center gap-1.5 rounded-full border border-pink/40 bg-pink/10 px-3 py-1.5 text-sm font-semibold" title="Trainingstage in Folge">
+              <IconFlame className="h-5 w-5 text-pink" />{streak} {streak === 1 ? "Tag" : "Tage"}
+            </div>
+          )}
+          <Link href="/account/" aria-label="Mein Konto" title="Mein Konto" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-2 text-white/80 transition active:scale-90 active:border-pink">
+            <IconUser className="h-5 w-5" />
+          </Link>
+        </div>
       </header>
 
       {/* Bühne mit Logo und Dartscheibe */}

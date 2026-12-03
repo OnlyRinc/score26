@@ -24,3 +24,4 @@ export const IconCheck = (p: P) => <Svg {...p}><path d="m5 12.5 4.5 4.5L19 7.5" 
 export const IconFlame = (p: P) => <Svg {...p}><path d="M12 21.5c4 0 7-2.8 7-6.8 0-4.2-3.2-6.4-4.2-10.2-2.3 1.6-3.3 3.8-3.3 5.8-1.2-.6-2-1.9-2.2-3.3C7.3 8.6 5 11.3 5 14.7c0 4 3 6.8 7 6.8Z" /></Svg>;
 export const IconLive = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" /></Svg>;
 export const IconTrash = (p: P) => <Svg {...p}><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" /></Svg>;
+export const IconUser = (p: P) => <Svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 20.5a8 8 0 0 1 16 0" /></Svg>;
