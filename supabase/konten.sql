@@ -37,3 +37,10 @@ $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Profil erweitert: Profilbild und eigene Darts
+alter table public.profiles add column if not exists avatar text;          -- kleines Bild (256×256, als Daten-Text)
+alter table public.profiles add column if not exists darts_model text;     -- Marke und Modell
+alter table public.profiles add column if not exists darts_weight numeric; -- Gewicht in Gramm
+alter table public.profiles drop constraint if exists avatar_size;
+alter table public.profiles add constraint avatar_size check (avatar is null or length(avatar) < 200000);

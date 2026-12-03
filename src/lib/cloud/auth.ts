@@ -7,7 +7,15 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 
-export interface Profile { id: string; display_name: string; player_id: string | null }
+export interface Profile {
+  id: string;
+  display_name: string;
+  player_id: string | null;
+  avatar: string | null;
+  darts_model: string | null;
+  darts_weight: number | null;
+}
+export type ProfileFields = Partial<Omit<Profile, "id">>;
 export interface AuthState { ready: boolean; user: User | null; available: boolean }
 
 /** Aktueller Anmeldestatus, aktualisiert sich bei An- und Abmeldung */
@@ -64,11 +72,11 @@ export async function signOut(): Promise<void> {
 export async function loadProfile(userId: string): Promise<Profile | null> {
   const sb = supabase();
   if (!sb) return null;
-  const { data } = await sb.from("profiles").select("id, display_name, player_id").eq("id", userId).maybeSingle();
+  const { data } = await sb.from("profiles").select("id, display_name, player_id, avatar, darts_model, darts_weight").eq("id", userId).maybeSingle();
   return (data as Profile | null) ?? null;
 }
 
-export async function saveProfile(userId: string, p: { display_name?: string; player_id?: string | null }): Promise<string | null> {
+export async function saveProfile(userId: string, p: ProfileFields): Promise<string | null> {
   const sb = supabase();
   if (!sb) return "Anmeldung ist gerade nicht verfügbar.";
   const { error } = await sb.from("profiles").upsert({ id: userId, ...p, updated_at: new Date().toISOString() });
