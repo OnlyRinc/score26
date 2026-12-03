@@ -7,6 +7,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HAIR_COLORS, PANTS, SHOES, type Look } from "@/lib/dartraum/catalog";
 import { buildForearms, buildJersey, buildPants, buildShoes } from "./clothes";
+import { buildGlasses, buildHat } from "./accessories";
 import { buildDart, type Pose3D } from "./character";
 import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture, type HairRig, type HairTex } from "./hairgen";
 
@@ -369,6 +370,10 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       parts.push([p.geo, mat]);
     }
     if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0, false), hairMat(look.beard === "full" ? "fine" : "hair")]);
+    // Brille und Kopfbedeckung, passend zur Kopfform
+    for (const c of [...buildGlasses(m.geometry, fr, look.glasses, rig), ...buildHat(m.geometry, fr, rig, look.hat, look.hatColor, look.hair)]) {
+      track(c.mat); if (c.mat.userData.dispose) track({ dispose: c.mat.userData.dispose }); parts.push([c.geo, c.mat]);
+    }
     // Kleidung: Hose, Schuhe, Trikot als eigene Schichten über dem Körper
     const clothes = [
       ...buildPants(m, PANTS.find((x) => x.id === look.pants) ?? PANTS[0]),

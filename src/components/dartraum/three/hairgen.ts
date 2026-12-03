@@ -118,7 +118,7 @@ function rigWeights(uy: number, r: HairRig): [number[], number[]] {
   return [[r.head, r.neck, r.chest, 0], [h, n, Math.max(0, 1 - h - n), 0]];
 }
 
-class GeoBuilder {
+export class GeoBuilder {
   pos: number[] = []; uv: number[] = []; si: number[] = []; sw: number[] = []; idx: number[] = [];
   constructor(private f: HeadFrame, private r: HairRig) {}
   /** Punkt in Modell-Koordinaten hinzufügen */
@@ -140,7 +140,7 @@ class GeoBuilder {
 }
 
 /** u-Koordinaten (Kopf-Rahmen) in Modell-Koordinaten */
-const toModel = (f: HeadFrame, x: number, y: number, z: number) => new THREE.Vector3(f.c.x + x * f.hs.x, f.c.y + y * f.hs.y, f.c.z + z * f.hs.z);
+export const toModel = (f: HeadFrame, x: number, y: number, z: number) => new THREE.Vector3(f.c.x + x * f.hs.x, f.c.y + y * f.hs.y, f.c.z + z * f.hs.z);
 
 /** Haar-Vorhang hinter und neben dem Kopf: zwei Lagen mit Dicke, Spitzen unten unregelmäßig */
 function curtain(f: HeadFrame, r: HairRig, yEnd: number, flare: number, span: number, curl = 0, jag = 0.04, taper = 0, wave = 0, inset = true): THREE.BufferGeometry {
