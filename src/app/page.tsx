@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { computeMatch } from "@/lib/game";
 import { useHydrated, useStore } from "@/lib/store/store";
+import { useMyAvatar } from "@/lib/cloud/auth";
 import { playerHistory } from "@/lib/store/history";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import { addDays, dayKey, isPlanDone, parseDay, planTitle, playerKeyOf, recommend, weekStart } from "@/lib/training/coach";
@@ -33,6 +34,7 @@ export default function Home() {
   const trainings = useStore((s) => s.trainings);
   const plans = useStore((s) => s.plans);
   const deleteMatch = useStore((s) => s.deleteMatch);
+  const avatar = useMyAvatar();
   const [whoKey, setWhoKey] = useState("");
   const [now, setNow] = useState<Date | null>(null);
 
@@ -100,8 +102,9 @@ export default function Home() {
               <IconFlame className="h-5 w-5 text-pink" />{streak} {streak === 1 ? "Tag" : "Tage"}
             </div>
           )}
-          <Link href="/account/" aria-label="Mein Konto" title="Mein Konto" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-2 text-white/80 transition active:scale-90 active:border-pink">
-            <IconUser className="h-5 w-5" />
+          <Link href="/account/" aria-label="Mein Konto" title="Mein Konto" className={cx("grid h-10 w-10 place-items-center overflow-hidden rounded-full border bg-surface-2 text-white/80 transition active:scale-90 active:border-pink", avatar ? "border-pink/60 shadow-[0_0_14px_rgba(214,60,224,0.35)]" : "border-line")}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <IconUser className="h-5 w-5" />}
           </Link>
         </div>
       </header>

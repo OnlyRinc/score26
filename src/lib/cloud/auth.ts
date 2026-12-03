@@ -126,3 +126,31 @@ export async function saveProfile(userId: string, p: ProfileFields): Promise<str
   const { error } = await sb.from("profiles").upsert({ id: userId, ...p, updated_at: new Date().toISOString() });
   return error ? "Speichern hat nicht geklappt. Bitte versuche es nochmal." : null;
 }
+
+// ---------- Profilbild klein anzeigen (Startseite) ----------
+const AVATAR_KEY = "score26.avatar";
+const avatarListeners = new Set<(v: string | null) => void>();
+
+/** Merkt sich das Profilbild auf dem Gerät, damit es sofort ohne Laden angezeigt wird */
+export function cacheAvatar(v: string | null) {
+  try { if (v) localStorage.setItem(AVATAR_KEY, v); else localStorage.removeItem(AVATAR_KEY); } catch { /* egal */ }
+  avatarListeners.forEach((f) => f(v));
+}
+
+/** Profilbild der angemeldeten Person, oder null (nicht angemeldet / kein Bild) */
+export function useMyAvatar(): string | null {
+  const auth = useAuth();
+  const [avatar, setAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    try { setAvatar(localStorage.getItem(AVATAR_KEY)); } catch { /* egal */ }
+    avatarListeners.add(setAvatar);
+    return () => { avatarListeners.delete(setAvatar); };
+  }, []);
+  const userId = auth.user?.id;
+  useEffect(() => {
+    if (!auth.ready) return;
+    if (!userId) { if (auth.available) cacheAvatar(null); return; }
+    loadProfile(userId).then((p) => { if (p) cacheAvatar(p.avatar ?? null); });
+  }, [auth.ready, auth.available, userId]);
+  return userId ? avatar : null;
+}

@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Field, Loading, Page, PageHeader, cx, inputCls } from "@/components/ui";
+import { Button, Card, Field, Loading, Modal, Page, PageHeader, cx, inputCls } from "@/components/ui";
 import {
-  MIN_PASSWORD, loadProfile, saveProfile, sendCode, sendPasswordReset, setPassword, signInPassword, signOut, signUpPassword,
+  MIN_PASSWORD, cacheAvatar, loadProfile, saveProfile, sendCode, sendPasswordReset, setPassword, signInPassword, signOut, signUpPassword,
   useAuth, validEmail, verifyCode, type Profile,
 } from "@/lib/cloud/auth";
 import { useHydrated, useStore } from "@/lib/store/store";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import { playerHistory } from "@/lib/store/history";
-import { makeAvatar } from "@/lib/cloud/avatar";
+import { clampOffset, displaySize, loadImage, renderAvatar, type Crop } from "@/lib/cloud/avatar";
 
 export default function AccountPage() {
   const hydrated = useHydrated();
@@ -215,6 +215,8 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<{ img: HTMLImageElement; url: string } | null>(null);
+  const closePicked = () => { if (picked) URL.revokeObjectURL(picked.url); setPicked(null); };
 
   useEffect(() => {
     let alive = true;
@@ -222,6 +224,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
       if (!alive) return;
       const x = toDraft(p);
       setSaved(x); setD(x); setLoaded(true);
+      if (p) cacheAvatar(p.avatar ?? null);
     });
     return () => { alive = false; };
   }, [userId]);
@@ -231,7 +234,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
 
   const pickImage = async (f: File | undefined) => {
     if (!f) return;
-    try { set({ avatar: await makeAvatar(f) }); } catch { setMsg("Das Bild konnte nicht gelesen werden. Versuch ein anderes."); }
+    try { setPicked(await loadImage(f)); } catch { setMsg("Das Bild konnte nicht gelesen werden. Versuch ein anderes."); }
   };
 
   const weightNum = d.weight.trim() ? Number(d.weight.replace(",", ".")) : null;
@@ -252,7 +255,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
     });
     setBusy(false);
     setMsg(err ?? "Gespeichert.");
-    if (!err) { setSaved(next); setD(next); }
+    if (!err) { setSaved(next); setD(next); cacheAvatar(next.avatar); }
   };
 
   const changed = loaded && !sameDraft(d, saved);
@@ -260,6 +263,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
+      {picked && <AvatarCropper img={picked.img} url={picked.url} onCancel={closePicked} onDone={(v) => { set({ avatar: v }); closePicked(); }} />}
       {recovery && <PasswordCard recovery />}
       <Card>
         <div className="flex items-center gap-4">
@@ -311,6 +315,48 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
       {!recovery && <PasswordCard recovery={false} />}
       <Button className="w-full" onClick={() => signOut()}>Abmelden</Button>
     </div>
+  );
+}
+
+const VIEW = 260;
+
+/** Profilbild ausrichten: mit dem Finger verschieben, mit dem Regler zoomen */
+function AvatarCropper({ img, url, onCancel, onDone }: { img: HTMLImageElement; url: string; onCancel: () => void; onDone: (v: string) => void }) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const [c, setC] = useState<Crop>({ view: VIEW, zoom: 1, dx: 0, dy: 0 });
+  const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const { w, h } = displaySize(iw, ih, VIEW, c.zoom);
+  const update = (patch: Partial<Crop>) => setC((x) => clampOffset(iw, ih, { ...x, ...patch }));
+
+  return (
+    <Modal open onClose={onCancel} title="Profilbild ausrichten">
+      <div className="flex flex-col items-center gap-4">
+        <div
+          className="relative touch-none select-none overflow-hidden rounded-full border-2 border-pink/70 bg-black shadow-[0_0_30px_rgba(214,60,224,0.35)]"
+          style={{ width: VIEW, height: VIEW, cursor: drag.current ? "grabbing" : "grab" }}
+          onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, dx: c.dx, dy: c.dy }; }}
+          onPointerMove={(e) => { const d = drag.current; if (d) update({ dx: d.dx + e.clientX - d.x, dy: d.dy + e.clientY - d.y }); }}
+          onPointerUp={() => { drag.current = null; }}
+          onPointerCancel={() => { drag.current = null; }}
+          onWheel={(e) => update({ zoom: Math.min(4, Math.max(1, c.zoom - e.deltaY / 500)) })}
+          data-testid="cropper"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="" draggable={false} className="pointer-events-none absolute max-w-none"
+            style={{ width: w, height: h, left: VIEW / 2 - w / 2 + c.dx, top: VIEW / 2 - h / 2 + c.dy }} />
+        </div>
+        <p className="text-center text-sm text-muted">Bild mit dem Finger verschieben, mit dem Regler größer oder kleiner machen.</p>
+        <label className="flex w-full items-center gap-3">
+          <span className="text-lg text-muted">−</span>
+          <input type="range" min={1} max={4} step={0.01} value={c.zoom} aria-label="Zoom" className="flex-1 accent-[#d63ce0]" onChange={(e) => update({ zoom: Number(e.target.value) })} />
+          <span className="text-lg text-muted">+</span>
+        </label>
+        <div className="grid w-full grid-cols-2 gap-3">
+          <Button onClick={onCancel}>Abbrechen</Button>
+          <Button variant="primary" onClick={() => onDone(renderAvatar(img, c))}>Übernehmen</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
