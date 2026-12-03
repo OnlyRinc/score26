@@ -1,10 +1,15 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { dartLabel, type Dart } from "@/lib/game";
 import { cx } from "@/components/ui";
 
-export function DartPad({ darts, onDart, onUndo }: { darts: Dart[]; onDart: (d: Dart) => void; onUndo: () => void }) {
-  const [mult, setMult] = useState<1 | 2 | 3>(1);
+export function DartPad({ darts, onDart, onUndo, nextMult = 1 }: {
+  darts: Dart[]; onDart: (d: Dart) => void; onUndo: () => void;
+  /** vorgewählter Ring für den nächsten Dart (z. B. Doppel, wenn als Nächstes ausgecheckt wird) */
+  nextMult?: 1 | 2 | 3;
+}) {
+  const [mult, setMult] = useState<1 | 2 | 3>(nextMult);
+  useEffect(() => { setMult(nextMult); }, [nextMult, darts.length]);
   const throwDart = (segment: number) => {
     const m = segment === 25 ? (Math.min(mult, 2) as 1 | 2) : segment === 0 ? 1 : mult;
     onDart({ segment, multiplier: m });
