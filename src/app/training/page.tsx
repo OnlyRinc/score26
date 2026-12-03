@@ -69,7 +69,7 @@ export default function TrainingHome() {
 
   return (
     <Page>
-      <PageHeader title="Training" back="/" />
+      <PageHeader title="Training" />
 
       {people.length > 0 && (
         <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">

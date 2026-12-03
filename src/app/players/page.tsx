@@ -18,7 +18,7 @@ export default function PlayersPage() {
 
   return (
     <Page>
-      <PageHeader title="Spieler" back="/" right={<Button variant="primary" onClick={() => setEdit({})}>+ Spieler</Button>} />
+      <PageHeader title="Spieler" right={<Button variant="primary" onClick={() => setEdit({})}>+ Spieler</Button>} />
       {list.length === 0 ? (
         <Empty>Noch keine Spieler. Tippe auf „+ Spieler“.</Empty>
       ) : (
