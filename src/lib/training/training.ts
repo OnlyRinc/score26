@@ -33,6 +33,8 @@ export interface TrainingEvent {
   /** Ziel-Check: Position des Darts in mm, Mitte des Bulls = 0/0, y nach oben */
   x?: number;
   y?: number;
+  /** Checkout-Karteikarten: eingegebener Weg, z. B. "T20 T19 D12" ("" = Zeit abgelaufen) */
+  r?: string;
 }
 
 export interface Summary {

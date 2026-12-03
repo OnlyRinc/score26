@@ -3,8 +3,9 @@
 import { evaluateVisit } from "../game/match";
 import type { Summary, TrainingEvent } from "./training";
 import { centerOf, estimateSpread, expectedScore, relativeTo } from "./aim";
+import { cocardsLabel, summaryCocards, type CocardsSettings } from "./cocards";
 
-export type ExtraGame = "jdc" | "drund" | "fdouble" | "catch40" | "g167" | "priestley" | "halveit" | "bull" | "c201" | "countup" | "aimcheck";
+export type ExtraGame = "jdc" | "drund" | "fdouble" | "catch40" | "g167" | "priestley" | "halveit" | "bull" | "c201" | "countup" | "aimcheck" | "cocards";
 
 export interface JdcSettings { variant: "standard" }
 export interface DrundSettings { bull: boolean }
@@ -29,7 +30,8 @@ export type ExtraSettings =
   | { game: "bull"; s: BullSettings }
   | { game: "c201"; s: C201Settings }
   | { game: "countup"; s: CountupSettings }
-  | { game: "aimcheck"; s: AimcheckSettings };
+  | { game: "aimcheck"; s: AimcheckSettings }
+  | { game: "cocards"; s: CocardsSettings };
 
 export const EXTRA_INFO: Record<ExtraGame, { name: string; short: string; desc: string }> = {
   jdc: { name: "JDC Challenge", short: "JDC", desc: "Test der Junior Darts Corporation: Shanghai 10–15, alle Doppel, Shanghai 15–20. Ergebnis mit Stufe." },
@@ -43,6 +45,7 @@ export const EXTRA_INFO: Record<ExtraGame, { name: string; short: string; desc: 
   c201: { name: "201 Challenge", short: "201", desc: "201 mit Doppel-Out in so wenig Darts wie möglich." },
   countup: { name: "Count-Up", short: "CU", desc: "8 Aufnahmen, jeder Punkt zählt. Maximal 1.440." },
   aimcheck: { name: "Ziel-Check", short: "🎯", desc: "Wirf auf ein Feld deiner Wahl und tippe an, wo jeder Dart steckt. Danach zeigt die App, ob du besser auf T20 oder T19 zielst." },
+  cocards: { name: "Checkout-Karteikarten", short: "CK", desc: "Eine Zahl erscheint, du gibst deinen Weg Dart für Dart ein. Falsche Karten kannst du danach gezielt wiederholen." },
 };
 
 export function extraDefaults(game: ExtraGame): ExtraSettings {
@@ -58,6 +61,7 @@ export function extraDefaults(game: ExtraGame): ExtraSettings {
     case "c201": return { game, s: { start: 201 } };
     case "countup": return { game, s: { visits: 8 } };
     case "aimcheck": return { game, s: { darts: 50, target: "T20" } };
+    case "cocards": return { game, s: { mode: 2, cards: 20, time: 15, source: "all", deck: [] } };
   }
 }
 
@@ -415,6 +419,7 @@ export function summarizeExtra(t: ExtraSettings, ev: TrainingEvent[]): Summary {
     case "c201": return summaryC201(t.s, ev);
     case "countup": return summaryCountup(t.s, ev);
     case "aimcheck": return summaryAimcheck(t.s, ev);
+    case "cocards": return summaryCocards(t.s, ev);
   }
 }
 
@@ -431,5 +436,6 @@ export function extraSettingsLabel(t: ExtraSettings): string {
     case "c201": return `${t.s.start} Double Out`;
     case "countup": return `${t.s.visits} Aufnahmen`;
     case "aimcheck": return `${t.s.darts} Darts auf ${t.s.target ?? "Bull"}`;
+    case "cocards": return cocardsLabel(t.s);
   }
 }

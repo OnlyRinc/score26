@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { HALVE_TARGETS, halveLabel, type ExtraSettings } from "@/lib/training/extra";
 import { AIM_TARGETS } from "@/lib/training/aim";
+import { CO_MODES } from "@/lib/training/cocards";
 import { Segmented, inputCls } from "@/components/ui";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -15,7 +16,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-sm text-muted">{children}</p>;
 const DOUBLES = [...Array.from({ length: 20 }, (_, i) => 20 - i), 25];
 
-export function ExtraSettingsEditor({ value: t, onChange }: { value: ExtraSettings; onChange: (t: ExtraSettings) => void }) {
+export function ExtraSettingsEditor({ value: t, onChange, wrongCount }: { value: ExtraSettings; onChange: (t: ExtraSettings) => void; wrongCount?: number }) {
   switch (t.game) {
     case "jdc":
       return (
@@ -88,5 +89,19 @@ export function ExtraSettingsEditor({ value: t, onChange }: { value: ExtraSettin
           <Note>Du wirfst alle Darts auf dein Zielfeld und tippst nach jedem Dart auf dem Bildschirm-Board an, wo er steckt. Die App misst, wie weit jeder Dart von der Mitte des Felds entfernt landet, und zeigt dir daraus, wohin du für die meisten Punkte zielen solltest. Am besten nimmst du das Feld, auf das du im Spiel wirklich wirfst, meist T20. Je mehr Darts, desto genauer, 50 sind ein guter Wert.</Note>
         </div>
       );
+    case "cocards": {
+      const set = (p: Partial<typeof t.s>) => onChange({ game: "cocards", s: { ...t.s, ...p } });
+      return (
+        <div>
+          <Row label="Wege"><Segmented value={t.s.mode} options={CO_MODES} onChange={(mode) => set({ mode })} /></Row>
+          <Row label="Karten">
+            <Segmented value={t.s.source} options={[{ value: "all" as const, label: "Alle" }, { value: "wrong" as const, label: `Nur Falsche${wrongCount !== undefined ? ` (${wrongCount})` : ""}` }]} onChange={(source) => set({ source })} />
+          </Row>
+          {t.s.source === "all" && <Row label="Anzahl"><Segmented value={t.s.cards} options={[10, 20, 30, 0].map((v) => ({ value: v, label: v ? String(v) : "Alle" }))} onChange={(cards) => set({ cards })} /></Row>}
+          <Row label="Zeit pro Karte"><Segmented value={t.s.time} options={[0, 10, 15, 30].map((v) => ({ value: v, label: v ? `${v} s` : "Ohne" }))} onChange={(time) => set({ time })} /></Row>
+          <Note>Eine Zahl erscheint, du tippst deinen Weg Dart für Dart ein, wie bei der Einzeldart-Eingabe. Richtig ist jeder Weg, der mit einem Doppel endet und so wenige Darts braucht wie möglich. Danach siehst du den üblichen Weg. 2-Dart-Wege gehen von 41 bis 110, 3-Dart-Wege von 99 bis 170. „Nur Falsche“ nimmt alle Zahlen, die du zuletzt falsch hattest.</Note>
+        </div>
+      );
+    }
   }
 }

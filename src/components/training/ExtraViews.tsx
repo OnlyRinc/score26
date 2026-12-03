@@ -11,6 +11,7 @@ import { Modal, cx } from "@/components/ui";
 import { soundHighFinish, soundLeg, soundTon } from "@/lib/sound/effects";
 import { hitAt, targetPoint } from "@/lib/training/aim";
 import { Dartboard } from "./Dartboard";
+import { CocardsView } from "./Cocards";
 import { Big, BigButton, Board, Stat, Suggest, UndoButton, visitSound, type Push } from "./play-ui";
 
 type P = { events: TrainingEvent[]; push: Push; onUndo: () => void };
@@ -28,6 +29,7 @@ export function ExtraGameView({ settings: t, ...p }: P & { settings: ExtraSettin
     case "c201": return <C201View s={t.s} {...p} />;
     case "countup": return <CountupView s={t.s} {...p} />;
     case "aimcheck": return <AimcheckView s={t.s} {...p} />;
+    case "cocards": return <CocardsView key={t.s.deck.join(",")} s={t.s} {...p} />;
   }
 }
 

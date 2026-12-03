@@ -4,9 +4,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useHydrated, useStore } from "@/lib/store/store";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import {
-  GAME_INFO, RING_LABEL, defaultSettings, randomCheckoutTargets, type Ring, type TrainingGame, type TrainingSettings,
+  GAME_INFO, RING_LABEL, defaultSettings, type Ring, type TrainingGame, type TrainingSettings,
 } from "@/lib/training/training";
 import { ExtraSettingsEditor } from "@/components/training/ExtraSettings";
+import { cocardsWrongFor, prepareSettings } from "@/lib/training/history";
 import { Button, Card, Loading, Page, PageHeader, Segmented, Stepper, cx, inputCls } from "@/components/ui";
 
 export default function NewTrainingPage() {
@@ -33,8 +34,7 @@ function NewTraining() {
   const name = playerId ? displayName(players[playerId]) : guest.trim();
   const start = () => {
     if (!name) return;
-    let s = settings;
-    if (s.game === "checkout") s = { game: "checkout", s: { ...s.s, targets: randomCheckoutTargets(s.s.min, s.s.max, s.s.rounds) } };
+    const s = prepareSettings(settings, useStore.getState().trainings, playerId, name);
     const id = createTraining(s, playerId, name);
     router.replace(`/training/play/?id=${id}`);
   };
@@ -59,7 +59,7 @@ function NewTraining() {
         </Card>
         <Card>
           <h2 className="mb-3 font-display text-xl uppercase tracking-wide">Einstellungen</h2>
-          <SettingsEditor value={settings} onChange={setSettings} />
+          <SettingsEditor value={settings} onChange={setSettings} wrongCount={settings.game === "cocards" && name ? cocardsWrongFor(useStore.getState().trainings, playerId, name).length : undefined} />
         </Card>
       </div>
       <div className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-bg/90 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
@@ -80,7 +80,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 const SEGMENTS = [...Array.from({ length: 20 }, (_, i) => 20 - i), 25];
 
-function SettingsEditor({ value: t, onChange }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void }) {
+function SettingsEditor({ value: t, onChange, wrongCount }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void; wrongCount?: number }) {
   switch (t.game) {
     case "c121": {
       const s = t.s;
@@ -151,6 +151,6 @@ function SettingsEditor({ value: t, onChange }: { value: TrainingSettings; onCha
       return <Row label="Aufnahmen"><Segmented value={s.visits} options={[10, 20, 30, 50].map((v) => ({ value: v, label: String(v) }))} onChange={(visits) => onChange({ game: "scoring", s: { visits } })} /></Row>;
     }
     default:
-      return <ExtraSettingsEditor value={t} onChange={onChange} />;
+      return <ExtraSettingsEditor value={t} onChange={onChange} wrongCount={wrongCount} />;
   }
 }
