@@ -1,6 +1,7 @@
 "use client";
 // Anmeldung per E-Mail-Code (Login Schritt 1).
-// Supabase schickt einen Code an die E-Mail-Adresse; mit dem Code ist man angemeldet.
+// Supabase schickt eine E-Mail mit Link (und mit eigenem E-Mail-Versand zusätzlich einen Code).
+// Tippt man auf den Link oder gibt den Code ein, ist man angemeldet.
 // Die Sitzung bleibt im Browser gespeichert (Schlüssel "score26-auth").
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -44,7 +45,7 @@ export function validEmail(email: string): boolean {
 export async function sendCode(email: string): Promise<string | null> {
   const sb = supabase();
   if (!sb) return "Anmeldung ist gerade nicht verfügbar.";
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/account/` } });
   return error ? friendlyError(error.message) : null;
 }
 

@@ -9,7 +9,7 @@ export function supabase(): SupabaseClient | null {
   if (!liveEnabled() || typeof window === "undefined") return null;
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "score26-auth" },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit", storageKey: "score26-auth" },
     });
   }
   return client;
