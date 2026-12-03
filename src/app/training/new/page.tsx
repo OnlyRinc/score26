@@ -24,7 +24,11 @@ function NewTraining() {
   const players = useStore((s) => s.players);
   const lastName = useStore((s) => Object.values(s.trainings).sort((a, b) => b.createdAt - a.createdAt)[0]);
   const createTraining = useStore((s) => s.createTraining);
-  const [settings, setSettings] = useState<TrainingSettings>(() => defaultSettings(game));
+  const [settings, setSettings] = useState<TrainingSettings>(() => {
+    const d = defaultSettings(game);
+    // Direkt aus dem Trainer-Reiter: nur die falschen Karten
+    return d.game === "cocards" && params.get("src") === "wrong" ? { game: "cocards", s: { ...d.s, source: "wrong" } } : d;
+  });
   const [playerId, setPlayerId] = useState<string | undefined>(qPlayer ?? (qGuest ? undefined : lastName?.playerId));
   const [guest, setGuest] = useState(qGuest ?? (!qPlayer && lastName && !lastName.playerId ? lastName.playerName : ""));
   if (!hydrated) return <Loading />;

@@ -11,14 +11,16 @@ import { CalendarView } from "@/components/training/Calendar";
 import { ProgressView } from "@/components/training/Progress";
 import { KnowledgeView } from "@/components/training/Knowledge";
 import { GamesView } from "@/components/training/Games";
+import { TrainerView } from "@/components/training/Trainer";
 
-type Tab = "today" | "calendar" | "progress" | "knowledge" | "games";
+type Tab = "today" | "calendar" | "progress" | "knowledge" | "trainer" | "games";
 const TABS: { value: Tab; label: string }[] = [
   { value: "today", label: "Heute" },
   { value: "calendar", label: "Kalender" },
   { value: "progress", label: "Fortschritt" },
-  { value: "knowledge", label: "Wissen" },
+  { value: "trainer", label: "Trainer" },
   { value: "games", label: "Spiele" },
+  { value: "knowledge", label: "Wissen" },
 ];
 
 function load<T extends string>(key: string, fallback: T): T {
@@ -65,7 +67,7 @@ export default function TrainingHome() {
 
   const choose = (t: Tab) => { setTab(t); save("score26.training.tab", t); };
   const pick = (k: string) => { setWhoKey(k); save("score26.training.who", k); };
-  const activeTab: Tab = who ? tab : "games";
+  const activeTab: Tab = who || tab === "trainer" ? tab : "games";
 
   return (
     <Page>
@@ -83,7 +85,7 @@ export default function TrainingHome() {
       )}
 
       <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <Segmented size="lg" value={activeTab} onChange={choose} options={who ? TABS : TABS.filter((t) => t.value === "games")} className="!flex-nowrap" />
+        <Segmented size="lg" value={activeTab} onChange={choose} options={who ? TABS : TABS.filter((t) => t.value === "games" || t.value === "trainer")} className="!flex-nowrap" />
       </div>
 
       {!who && (
@@ -100,6 +102,7 @@ export default function TrainingHome() {
         {activeTab === "calendar" && who && <CalendarView who={who} plans={myPlans} trainings={myTrainings} />}
         {activeTab === "progress" && who && <ProgressView who={who} matches={myMatches} trainings={myTrainings} />}
         {activeTab === "knowledge" && who && <KnowledgeView who={who} />}
+        {activeTab === "trainer" && <TrainerView who={who} trainings={who ? myTrainings : Object.values(trainings)} />}
         {activeTab === "games" && <GamesView who={who} trainings={who ? myTrainings : Object.values(trainings)} />}
       </div>
     </Page>
