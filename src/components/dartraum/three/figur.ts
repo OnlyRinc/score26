@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { HAIR_COLORS, type Look } from "@/lib/dartraum/catalog";
+import { HAIR_COLORS, PANTS, SHOES, type Look } from "@/lib/dartraum/catalog";
+import { buildForearms, buildJersey, buildPants, buildShoes } from "./clothes";
 import { buildDart, type Pose3D } from "./character";
 import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture, type HairRig, type HairTex } from "./hairgen";
 
@@ -238,6 +239,28 @@ function fitPiece(o: THREE.Object3D, head: THREE.Box3, p: Piece) {
   o.position.add(off);
 }
 
+// ---------------- Hautfarbe ----------------
+/** Mittlere Hautfarbe am Hals aus der Textur (für nackte Unterarme in derselben Farbe) */
+function handSkin(m: THREE.SkinnedMesh): THREE.Color {
+  const src = m.material as THREE.MeshStandardMaterial, img = src.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+  const fallback = new THREE.Color("#e9b48f");
+  if (!img) return fallback;
+  let base = baseCanvas.get(img);
+  if (!base) { base = document.createElement("canvas"); base.width = img.width; base.height = img.height; base.getContext("2d")!.drawImage(img, 0, 0); baseCanvas.set(img, base); }
+  const d = base.getContext("2d")!.getImageData(0, 0, base.width, base.height).data;
+  const g = m.geometry, UV = g.attributes.uv, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, names = m.skeleton.bones.map((b) => short(b.name));
+  let r = 0, gg = 0, bb = 0, n = 0;
+  for (let i = 0; i < UV.count; i += 3) {
+    let w = 0; for (let k = 0; k < 4; k++) if (/^Neck$/.test(names[SI.getComponent(i, k)])) w += SW.getComponent(i, k);
+    if (w < 0.8) continue;
+    const x = Math.floor(UV.getX(i) * base.width) % base.width, y = Math.floor((src.map!.flipY ? 1 - UV.getY(i) : UV.getY(i)) * base.height) % base.height;
+    const o = (Math.max(0, y) * base.width + Math.max(0, x)) * 4;
+    if (d[o] + d[o + 1] + d[o + 2] < 200 || d[o] < d[o + 2] * 1.15) continue; // Anzug, Schatten und nicht-hautfarbene Stellen überspringen
+    r += d[o]; gg += d[o + 1]; bb += d[o + 2]; n++;
+  }
+  return n ? new THREE.Color().setRGB(r / n / 255, gg / n / 255, bb / n / 255, THREE.SRGBColorSpace) : fallback;
+}
+
 // ---------------- Augenbrauen ----------------
 /** Körper-Material mit umgefärbten Augenbrauen: dunkle Pixel im Brauen-Bereich der Textur bekommen die Haarfarbe */
 const baseCanvas = new WeakMap<object, HTMLCanvasElement>();
@@ -298,8 +321,7 @@ const CLIP: Record<Pose3D, string> = {
   desk: "Sitting_Talking_Loop", drink: "Idle_Talking_Loop", wave: "Interact",
 };
 
-export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
-  void _name;
+export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(x: T) => { disposables.push(x); return x; };
   const model = SkeletonUtils.clone(assets.figur) as THREE.Group;
@@ -347,6 +369,14 @@ export function buildPlayer(assets: Assets, look: Look, _name: string): Player {
       parts.push([p.geo, mat]);
     }
     if (!BEARD_PIECES[look.beard] && BEARD_SHAPES[look.beard]) parts.push([buildShell(m.geometry, fr, BEARD_SHAPES[look.beard], look.beard === "full" ? 0.25 : 0, false), hairMat(look.beard === "full" ? "fine" : "hair")]);
+    // Kleidung: Hose, Schuhe, Trikot als eigene Schichten über dem Körper
+    const clothes = [
+      ...buildPants(m, PANTS.find((x) => x.id === look.pants) ?? PANTS[0]),
+      ...buildShoes(m, SHOES.find((x) => x.id === look.shoes) ?? SHOES[0]),
+      ...buildJersey(m, look.jersey, look.backName ?? name),
+      ...buildForearms(m, handSkin(m)),
+    ];
+    for (const c of clothes) { track(c.mat); if (c.mat.userData.dispose) track({ dispose: c.mat.userData.dispose }); parts.push([c.geo, c.mat]); }
     // Augenbrauen in der Haarfarbe (außer bei Glatze, dann bleiben sie wie gemalt)
     if (look.hair !== "bald") m.material = track(browMaterial(m, fr, tint));
     for (const [g, mat] of parts) {
