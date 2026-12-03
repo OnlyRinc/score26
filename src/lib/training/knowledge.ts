@@ -72,7 +72,7 @@ export const TIPS: Tip[] = [
   { id: "halving", topic: "doubles", title: "Halbieren-Wege nutzen", text: "Ein Fehlwurf ins Einzelfeld lässt wieder ein Doppel: 32, 16, 8, 4, 2 oder 40, 20, 10, 5.", source: S.godarts },
   { id: "two-darts", topic: "doubles", title: "Zwei Darts aufs Doppel", text: "Lass lieber einen Rest stehen, der mit einem Dart vorbereitet wird. 128 ist besser als 133, 131 und 133 sind die schlechtesten Reste.", source: S.nicholsonBoard, game: "checkout" },
   { id: "bogey", topic: "doubles", title: "Keine Bogey-Zahlen", text: "169, 168, 166, 165, 163, 162 und 159 sind mit drei Darts nicht zu checken. Lass lieber 161, 164, 167 oder 170 stehen.", source: S.nicholsonBoard },
-  { id: "routes", topic: "doubles", title: "Checkout-Wege lernen", text: "5 bis 10 Minuten mehrmals pro Woche Wege lernen, zum Beispiel 170: T20, T20, Bull. 100: T20, D20.", source: S.wessendorf, game: "c121" },
+  { id: "routes", topic: "doubles", title: "Checkout-Wege lernen", text: "5 bis 10 Minuten mehrmals pro Woche Wege lernen, zum Beispiel 170: T20, T20, Bull. 100: T20, D20.", source: S.wessendorf, game: "cocards" },
   { id: "pressure-myth", topic: "doubles", title: "Druck macht Profis nicht schlechter", text: "Eine Auswertung von über 32.000 Aufnahmen von 122 PDC-Profis fand kein messbares „Choken“. Die Quote hängt am Können, nicht an der Situation.", source: S.oetting },
   // Technik
   { id: "two-ways", topic: "technique", title: "Es gibt nicht die eine Technik", text: "Manche Experten treffen den Loslass-Moment auf etwa eine Millisekunde genau, andere führen die Hand so, dass Timing-Fehler weniger ausmachen. Beides funktioniert.", source: S.nasu },

@@ -6,9 +6,10 @@ import type { TrainingSession } from "@/lib/store/types";
 import { isCheckoutPossible, minDartsToFinish } from "@/lib/game";
 import {
   GAME_INFO, RING_LABEL, computeAtc, computeBobs27, computeC121, computeCheckout, computeD99, computeScoring,
-  randomCheckoutTargets, settingsLabel, summarize, type TrainingEvent,
+  settingsLabel, summarize, type TrainingEvent,
 } from "@/lib/training/training";
-import { personalBest } from "@/lib/training/history";
+import { personalBest, prepareSettings } from "@/lib/training/history";
+import { CocardsResult } from "@/components/training/Cocards";
 import { TotalPad } from "@/components/match/TotalPad";
 import { Button, Card, Loading, Modal, Page, PageHeader, cx } from "@/components/ui";
 import { Big, BigButton, Board, Stat, Suggest, UndoButton, targetName, visitSound } from "@/components/training/play-ui";
@@ -266,8 +267,7 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
   const better = !best || (summary.higherIsBetter ? summary.score > best.score : summary.score < best.score);
   const hasHistory = !!best;
   const again = () => {
-    let s = t.settings;
-    if (s.game === "checkout") s = { game: "checkout", s: { ...s.s, targets: randomCheckoutTargets(s.s.min, s.s.max, s.s.rounds) } };
+    const s = prepareSettings(t.settings, trainings, t.playerId, t.playerName);
     const id = createTraining(s, t.playerId, t.playerName);
     router.replace(`/training/play/?id=${id}`);
   };
@@ -283,6 +283,7 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
         {t.settings.game === "aimcheck" && (
           <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} target={t.settings.s.target} /></Card>
         )}
+        {t.settings.game === "cocards" && <Card className="mt-4"><CocardsResult t={t} /></Card>}
         <Card className="mt-4 text-left">
           <dl className="divide-y divide-line">
             {summary.details.map(([k, v]) => (
