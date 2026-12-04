@@ -380,7 +380,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const bone = (n: string) => bones.get(n)!;
   // Wurfseite: rechts liegt beim Modell auf -x, links auf +x
   const S = look.hand === "l" ? "Left" : "Right", O = S === "Left" ? "Right" : "Left", sx = S === "Left" ? 1 : -1;
-  const head = bone("Head"), handR = bone(`${S}Hand`);
+  const head = bone("Head"), handR = bone(`${S}Hand`), handO = bone(`${O}Hand`);
   root.updateMatrixWorld(true);
 
   // Haare und Bart: werden nachgeladen und in Ruhelage an den Kopf-Knochen gehängt
@@ -462,6 +462,9 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   root.add(dartHolder); handR.attach(dartHolder);
   const cup = new THREE.Mesh(track(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 14)), track(new THREE.MeshStandardMaterial({ color: "#f6c44a", roughness: 0.15, transparent: true, opacity: 0.9 })));
   cup.position.copy(handPos).add(new THREE.Vector3(sx * 0.05, 0, 0.05)); root.add(cup); handR.attach(cup); cup.visible = false;
+  // Die drei herausgezogenen Pfeile in der freien Hand (leicht gefächert)
+  const bundle = new THREE.Group(); bundle.visible = false; root.add(bundle);
+  for (let i = 0; i < 3; i++) { const d = buildDart(look.darts, 1.1); d.position.x = (i - 1) * 0.012; d.rotation.z = (i - 1) * 0.12; bundle.add(d); }
 
   // Animationen
   const mixer = new THREE.AnimationMixer(model);
@@ -506,6 +509,8 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       const axis = axisW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
       b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, a)); b.updateMatrixWorld(true);
     };
+    // freie Hand: locker, zum kleinen Finger hin etwas stärker gekrümmt (wie eine entspannte echte Hand)
+    const RELAX: Record<string, number[]> = { Index: [0.2, 0.3, 0.2], Middle: [0.28, 0.38, 0.25], Ring: [0.36, 0.45, 0.3], Pinky: [0.44, 0.5, 0.32] };
     const GRIP: Record<string, number[]> = { Index: [0.35, 0.95, 0.7], Middle: [0.45, 0.95, 0.7], Ring: [0.6, 1.0, 0.7], Pinky: [tune("__p1", 0.7), tune("__p2", 0.8), tune("__p3", 0.5)] };
     // Hände des Pakets sind recht groß: etwas verkleinern (Skalierung wird von den Animationen nicht verändert)
     // Unterarm etwas kürzer und schmaler (Verhältnis zum Oberarm), die Hand gleicht das aus
@@ -516,7 +521,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       const sg = (side === "Left" ? -1 : 1) * tune("__curl", 1), throwing = side === S;
       for (const f of ["Index", "Middle", "Ring", "Pinky"]) for (let i = 1; i <= 3; i++) {
         const b = bones.get(`${side}Hand${f}${i}`); if (!b) continue;
-        rotW(b, new THREE.Vector3(0, 0, 1), sg * (throwing ? GRIP[f][i - 1] : 0.45));
+        rotW(b, new THREE.Vector3(0, 0, 1), sg * (throwing ? GRIP[f][i - 1] : RELAX[f][i - 1]));
       }
       if (throwing) {
         // Daumen unter die Finger drehen
@@ -528,7 +533,9 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     }
   }
   const armOut = assets.kind === "q" ? 0 : (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
-  const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`);
+  const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`), armF = bone(`${O}Arm`), foreF = bone(`${O}ForeArm`);
+  // Im Stehen beide Arme gleich (weich ein- und ausgeblendet); -1 = noch kein Bild, dann sofort
+  let mirW = -1;
   const hipsB = bone("Hips"), spine2 = bone("Spine2"), spineB = bone("Spine");
   let mixOut: [THREE.Bone, THREE.Quaternion][] | null = null;
   const thighF = bone(`${S}UpLeg`), calfF = bone(`${S}Leg`), thighB = bone(`${O}UpLeg`), calfB = bone(`${O}Leg`);
@@ -579,17 +586,24 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(qb));
       spread(armL, armOut); spread(armR, -armOut);
     }
+    // Im Stehen hängt der freie Arm genauso wie der Wurfarm (gespiegelt), sonst sehen die Arme unterschiedlich aus
+    const mirOn = assets.kind === "q" && pose === "stand";
+    mirW = mirW < 0 ? (mirOn ? 1 : 0) : Math.max(0, Math.min(1, mirW + (mirOn ? dt : -dt) / 0.35));
+    if (mirW > 0) mirrorFreeArm(ease(mirW));
+    bundle.visible = false;
     if (pose === "collect") {
-      // Pfeile aus dem Board ziehen: einmal mit der Wurfhand nach oben ans Board greifen, kurz halten, zurück
+      // Pfeile aus dem Board ziehen: mit der freien Hand (nicht der Wurfhand) nach oben ans Board greifen, kurz halten, zurück
       const u = Math.min(1, (phase * 1.8) / 1.2);
       const k = u < 0.4 ? ease(u / 0.4) : u < 0.62 ? 1 : 1 - ease((u - 0.62) / 0.38);
       const pull = u > 0.48 && u < 0.62 ? Math.sin(((u - 0.48) / 0.14) * Math.PI) * 0.06 : 0; // kleiner Zug nach hinten beim Herausziehen
-      const qa0 = armT.quaternion.clone(), qf0 = foreT.quaternion.clone(), qh0 = handR.quaternion.clone();
-      setWorldDir(armT, new THREE.Vector3(-sx * 0.12, Math.sin(tune("__cu", 1.0) - pull), Math.cos(tune("__cu", 1.0) - pull)).normalize());
-      setWorldDir(foreT, new THREE.Vector3(-sx * 0.05, Math.sin(tune("__cf", 1.15) - pull * 2), Math.cos(tune("__cf", 1.15) - pull * 2)).normalize());
-      if (assets.kind === "q") setHandWorld(tune("__ch", 0.9), 0.9);
-      armT.quaternion.copy(qa0.slerp(armT.quaternion, k)); foreT.quaternion.copy(qf0.slerp(foreT.quaternion, k)); handR.quaternion.copy(qh0.slerp(handR.quaternion, k));
+      const qa0 = armF.quaternion.clone(), qf0 = foreF.quaternion.clone(), qh0 = handO.quaternion.clone();
+      setWorldDir(armF, new THREE.Vector3(sx * 0.12, Math.sin(tune("__cu", 1.0) - pull), Math.cos(tune("__cu", 1.0) - pull)).normalize());
+      setWorldDir(foreF, new THREE.Vector3(sx * 0.05, Math.sin(tune("__cf", 1.15) - pull * 2), Math.cos(tune("__cf", 1.15) - pull * 2)).normalize());
+      if (assets.kind === "q") aimFreeHand?.(tune("__ch", 0.9), 0.9);
+      armF.quaternion.copy(qa0.slerp(armF.quaternion, k)); foreF.quaternion.copy(qf0.slerp(foreF.quaternion, k)); handO.quaternion.copy(qh0.slerp(handO.quaternion, k));
       root.updateMatrixWorld(true);
+      // ab dem Herausziehen hält die freie Hand die drei Pfeile
+      if (u > 0.5) placeBundle();
     }
     stanceW = Math.max(0, Math.min(1, stanceW + (pose === "throw" ? dt : -dt) / 0.4));
     const sw = ease(stanceW);
@@ -644,26 +658,51 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     if (assets.kind === "q" && dartHolder.visible) placeDart();
   };
 
-  /** Wurfhand direkt ausrichten: Finger zeigen nach vorn (Höhe = elev), Handfläche zum Kopf und leicht nach unten */
-  const midF = bones.get(`${S}HandMiddle1`), restHandQ = new THREE.Quaternion(), restA = new THREE.Vector3(), restP = new THREE.Vector3(0, -1, 0);
-  if (midF) {
+  /** Hand direkt ausrichten: Finger zeigen nach vorn (Höhe = elev), Handfläche zur Körpermitte und leicht nach unten */
+  function makeHandAim(hand: THREE.Bone, mid: THREE.Bone | undefined, inward: number) {
+    const restHandQ = new THREE.Quaternion(), restA = new THREE.Vector3(), restP = new THREE.Vector3(0, -1, 0);
+    if (!mid) return null;
     root.updateMatrixWorld(true);
-    handR.getWorldQuaternion(restHandQ);
+    hand.getWorldQuaternion(restHandQ);
     const rq = root.getWorldQuaternion(new THREE.Quaternion()).invert();
-    restA.copy(midF.getWorldPosition(new THREE.Vector3()).sub(handR.getWorldPosition(new THREE.Vector3()))).applyQuaternion(rq).normalize();
+    restA.copy(mid.getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3()))).applyQuaternion(rq).normalize();
     restHandQ.premultiply(rq); // Ruhelage im Figurenraum
     restP.addScaledVector(restA, -restP.dot(restA)).normalize();
+    const restB = basis(restA, restP).invert();
+    return (elev: number, palmDown: number) => {
+      const F = new THREE.Vector3(inward * 0.12, Math.sin(elev), Math.cos(elev)).normalize();
+      const N = new THREE.Vector3(inward, -palmDown, 0); N.addScaledVector(F, -N.dot(F)).normalize();
+      const want = basis(F, N).multiply(restB).multiply(restHandQ).premultiply(root.getWorldQuaternion(qb)); // Welt
+      root.updateMatrixWorld(true);
+      hand.parent!.getWorldQuaternion(qp); hand.quaternion.copy(qp.invert().multiply(want)); hand.updateMatrixWorld(true);
+    };
   }
   const basis = (a: THREE.Vector3, p: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, p, a.clone().cross(p)));
-  function setHandWorld(elev: number, palmDown: number) {
-    if (!midF) return;
-    const inward = -sx;
-    const F = new THREE.Vector3(inward * 0.12, Math.sin(elev), Math.cos(elev)).normalize();
-    const N = new THREE.Vector3(inward, -palmDown, 0); N.addScaledVector(F, -N.dot(F)).normalize();
-    const R = basis(F, N).multiply(basis(restA, restP).invert());
-    const want = R.multiply(restHandQ).premultiply(root.getWorldQuaternion(qb)); // Welt
+  const aimThrowHand = makeHandAim(handR, bones.get(`${S}HandMiddle1`), -sx);
+  const aimFreeHand = makeHandAim(handO, bones.get(`${O}HandMiddle1`), sx);
+  function setHandWorld(elev: number, palmDown: number) { aimThrowHand?.(elev, palmDown); }
+
+  /** Freier Arm spiegelt im Stehen den Wurfarm (beide Arme gleich). Gespiegelt wird im Brustraum, damit eine leichte
+   *  Drehung des Oberkörpers aus der Steh-Animation nicht einen Arm nach vorn und den anderen nach hinten schiebt */
+  const mirrorQ = (q: THREE.Quaternion) => q.set(q.x, -q.y, -q.z, q.w);
+  const qm = new THREE.Quaternion(), qw2 = new THREE.Quaternion(), qcur = new THREE.Quaternion(), qchest = new THREE.Quaternion();
+  root.updateMatrixWorld(true);
+  const chestBind = spine2.getWorldQuaternion(new THREE.Quaternion()).premultiply(root.getWorldQuaternion(new THREE.Quaternion()).invert()).invert();
+  /** Drehung der Brust seit der Ruhelage (Welt) */
+  const chestNow = () => spine2.getWorldQuaternion(qchest).multiply(chestBind);
+  const relQ = (b: THREE.Bone, out = new THREE.Quaternion()) => b.getWorldQuaternion(out).premultiply(qm.copy(chestNow()).invert());
+  const mirPairs = (["Shoulder", "Arm", "ForeArm", "Hand"] as const).map((n) => {
+    const t = bone(`${S}${n}`), f = bone(`${O}${n}`);
+    return { t, f, c: mirrorQ(relQ(t)).invert().multiply(relQ(f)) };
+  });
+  function mirrorFreeArm(w: number) {
     root.updateMatrixWorld(true);
-    handR.parent!.getWorldQuaternion(qp); handR.quaternion.copy(qp.invert().multiply(want)); handR.updateMatrixWorld(true);
+    for (const { t, f, c } of mirPairs) {
+      const want = mirrorQ(relQ(t, qw2)).multiply(c).premultiply(chestNow()); // Welt
+      f.parent!.getWorldQuaternion(qp);
+      qcur.copy(qp).invert().multiply(want);
+      f.quaternion.slerp(qcur, w); f.updateMatrixWorld(true);
+    }
   }
 
   /** Dart zwischen Daumenspitze und Zeigefinger setzen (Barrel-Mitte im Griff) */
@@ -681,6 +720,25 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     dTip.set(0, 1, 0).applyQuaternion(dart.getWorldQuaternion(qa));
     const worldPos = grip.addScaledVector(dTip, -0.1);
     dart.position.copy(dartHolder.worldToLocal(worldPos));
+  }
+
+  /** Pfeilbündel in die freie Hand: Barrels zwischen Daumen und Fingern, Spitzen zeigen nach vorn zum Board */
+  const midO = bones.get(`${O}HandMiddle1`), thumbO = bones.get(`${O}HandThumb2`);
+  function placeBundle() {
+    if (!midO) return;
+    root.updateMatrixWorld(true);
+    handO.getWorldPosition(gA); midO.getWorldPosition(gB);
+    const grip = gA.lerp(gB, 0.9);
+    if (thumbO) grip.lerp(thumbO.getWorldPosition(gC), 0.35);
+    // Pfeil zeigt in Fingerrichtung gekippt nach vorn, damit er wie beim Herausziehen in der Faust liegt
+    dirD.copy(gB).sub(handO.getWorldPosition(gD)).normalize();
+    fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(qb));
+    dirD.lerp(fwd, 0.6).normalize();
+    bundle.quaternion.setFromUnitVectors(Y_AXIS, dirD);
+    bundle.parent!.getWorldQuaternion(qp); bundle.quaternion.premultiply(qp.invert());
+    const p = grip.addScaledVector(dirD, -0.1);
+    bundle.position.copy(bundle.parent!.worldToLocal(p));
+    bundle.visible = true;
   }
 
   /** Dreht einen Knochen auf kürzestem Weg, bis er (zum Kind-Knochen hin) in die Richtung zeigt (Figurenraum); die Eigendrehung bleibt */

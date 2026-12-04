@@ -36,7 +36,7 @@ function flightTexture(d: DartSetup) {
   if (d.flightDesign === "stripe") { ctx.fillRect(9, -18, 5, 18); ctx.fillStyle = "#fff"; ctx.fillRect(16, -18, 2, 18); }
   if (d.flightDesign === "flame") ctx.fill(new Path2D("M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 Z"));
   if (d.flightDesign === "target") { ctx.lineWidth = 2; [12, 8, 4].forEach((r, i) => { ctx.strokeStyle = i % 2 ? "#fff" : d.flightColor2; ctx.beginPath(); ctx.arc(11, -6, r, 0, Math.PI * 2); ctx.stroke(); }); }
-  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, 30, 1.6); ctx.font = "9px 'Kaushan Script', cursive"; ctx.textAlign = "center"; ctx.fillText("26", 12, -6); }
+  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, 30, 1.6); ctx.font = "9px 'Kaushan Script', cursive"; ctx.textAlign = "center"; ctx.fillText("26", 9, -6); }
   ctx.restore();
   ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 0.6; ctx.stroke(p);
   // Spiegeln für die untere Hälfte
