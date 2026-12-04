@@ -467,7 +467,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     if (n === current) return;
     const next = action(n); if (!next) return;
     const prev = current ? actions.get(current) : null;
-    next.reset(); next.setEffectiveWeight(1); next.timeScale = n === "Walk_Loop" ? 1.4 : 1; next.play();
+    next.reset(); next.setEffectiveWeight(1); next.timeScale = n === "Walk_Loop" ? (assets.kind === "q" ? tune("__walkTS", 0.97) : 1.4) : 1; next.play();
     if (prev) next.crossFadeFrom(prev, 0.3, false);
     current = n;
   };
