@@ -334,6 +334,24 @@ const CLIP: Record<Pose3D, string> = {
   desk: "Sitting_Talking_Loop", drink: "Idle_Talking_Loop", wave: "Interact",
 };
 
+const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/**
+ * Wurfbewegung über eine Wurf-Phase 0..1 (1,2 s, Abwurf bei 0.74). Winkel in Bogenmaß über der Waagerechten (Richtung Board).
+ * Zielen → Ausholen (Unterarm Richtung Gesicht, Handgelenk zurück) → flüssig nach vorn beschleunigen → Abwurf → Nachschwingen zum Ziel → zurück zum Zielen.
+ */
+function throwPose(phase: number): { upper: number; fore: number; wrist: number } {
+  const AIM = { upper: 0.02, fore: 1.2, wrist: 0.25 }, BACK = { upper: 0.04, fore: 2.05, wrist: 0.7 };
+  const REL = { upper: 0.08, fore: 0.3, wrist: -0.35 }, FOLLOW = { upper: 0.22, fore: -0.05, wrist: -0.75 };
+  const blend = (a: typeof AIM, b: typeof AIM, t: number) => ({ upper: mix(a.upper, b.upper, t), fore: mix(a.fore, b.fore, t), wrist: mix(a.wrist, b.wrist, t) });
+  if (phase < 0.42) { const p = blend(AIM, AIM, 0); p.fore += Math.sin(phase * 30) * 0.015; return p; } // ruhig zielen, minimales Nachjustieren
+  if (phase < 0.6) return blend(AIM, BACK, ease((phase - 0.42) / 0.18)); // kontrolliert zurückziehen
+  if (phase < 0.74) { const t = (phase - 0.6) / 0.14; return blend(BACK, REL, t * t); } // beschleunigen bis zum Loslassen
+  if (phase < 0.84) return blend(REL, FOLLOW, ease((phase - 0.74) / 0.1)); // Arm schwingt Richtung Ziel nach
+  if (phase < 0.93) return FOLLOW;
+  return blend(FOLLOW, AIM, ease((phase - 0.93) / 0.07));
+}
+
 export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(x: T) => { disposables.push(x); return x; };
@@ -470,7 +488,8 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`);
   const hipsB = bone("Hips"), spine2 = bone("Spine2");
   const thighF = bone(`${S}UpLeg`), calfF = bone(`${S}Leg`), thighB = bone(`${O}UpLeg`), calfB = bone(`${O}Leg`);
-  const up = new THREE.Vector3();
+  const up = new THREE.Vector3(), side = new THREE.Vector3(), dirD = new THREE.Vector3();
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), fwd = new THREE.Vector3();
   /** Knochen in Weltrichtung um die Vorwärtsachse der Figur drehen */
   const spread = (bn: THREE.Bone, a: number) => turn(bn, a, fwd);
@@ -492,10 +511,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       spread(armL, armOut); spread(armR, -armOut);
     }
     if (pose === "throw") {
-      let lift: number, bend: number;
-      if (phase < 0.45) { lift = 1.25; bend = 1.7 + Math.sin(phase * 14) * 0.06; }
-      else if (phase < 0.72) { const k = (phase - 0.45) / 0.27; lift = 1.25; bend = 1.7 + k * 0.5; }
-      else { const k = Math.min(1, (phase - 0.72) / 0.1); lift = 1.25 + k * 0.15; bend = 2.2 - k * 2.0; }
+      const w = throwPose(phase);
       // Wurfstand: Körper seitlich eindrehen, Fuß der Wurfseite vorne, anderer Fuß hinten
       up.set(0, 1, 0).applyQuaternion(root.getWorldQuaternion(qb));
       turn(hipsB, -sx * 0.45, up); turn(spine2, sx * 0.2, up);
@@ -505,8 +521,20 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       turn(thighF, sx * 0.3, up); turn(thighB, -sx * (q ? 0.45 : 0.75), up);
       aim(thighF, calfF, new THREE.Vector3(sx * 0.06, -1, q ? 0.1 : 0.32)); aim(calfF, bone(`${S}Foot`), new THREE.Vector3(sx * 0.03, -1, q ? 0.02 : 0.12));
       aim(thighB, calfB, new THREE.Vector3(-sx * 0.1, -1, q ? -0.16 : -0.28)); aim(calfB, bone(`${O}Foot`), new THREE.Vector3(-sx * 0.06, -1, q ? -0.24 : -0.38));
-      setWorldDir(armT, new THREE.Vector3(sx * 0.15, Math.sin(lift - Math.PI / 2), Math.cos(lift - Math.PI / 2)).normalize());
-      setWorldDir(foreT, new THREE.Vector3(sx * 0.05, Math.sin(lift - Math.PI / 2 + bend), Math.cos(lift - Math.PI / 2 + bend)).normalize());
+      // Nur der Wurfarm arbeitet: Oberarm zeigt ruhig nach vorn (Ellenbogen auf fast gleicher Höhe),
+      // der Unterarm schwingt um den Ellenbogen, das Handgelenk klappt beim Abwurf mit durch
+      setWorldDir(armT, new THREE.Vector3(-sx * 0.12, Math.sin(w.upper), Math.cos(w.upper)).normalize());
+      setWorldDir(foreT, new THREE.Vector3(-sx * 0.04, Math.sin(w.fore), Math.cos(w.fore)).normalize());
+      side.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(qb));
+      turn(handR, -sx * w.wrist, side);
+      // Dart zeigt zum Board, beim Ausholen leicht nach oben
+      const tilt = Math.min(0.45, Math.max(0, 0.05 + (w.fore - 0.3) * 0.17));
+      dirD.set(0, Math.sin(tilt), Math.cos(tilt)).applyQuaternion(root.getWorldQuaternion(qb));
+      root.updateMatrixWorld(true);
+      qd.setFromUnitVectors(Y_AXIS, dirD); dartHolder.getWorldQuaternion(qp);
+      dart.quaternion.copy(qp.invert().multiply(qd));
+    } else {
+      dart.rotation.set(0, 0, -sx * Math.PI / 2);
     }
   };
 

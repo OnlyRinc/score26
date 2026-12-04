@@ -251,6 +251,9 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
       const lift = task.kind !== "walk" ? task.lift ?? 0 : 0;
       char.root.position.set(sim.x, (onStage ? STAGE_RECT.h : 0) + lift, sim.z);
       char.root.rotation.y = sim.rot;
+      // Test-Hilfe: feste Wurf-Phase für Standbilder (wird nur von automatischen Bildtests gesetzt)
+      const fixed = (window as unknown as { __throwPhase?: number }).__throwPhase;
+      if (typeof fixed === "number") { sim.pose = "throw"; sim.phase = fixed; sim.thrown = fixed >= 0.74 ? 1 : 0; sim.tasks = [{ kind: "throw", dur: 99, face: Math.PI }]; sim.t = 0.1; sim.bubble = null; char.root.position.set(STAND[0], 0, STAND[1]); char.root.rotation.y = Math.PI; }
       const holding = (sim.pose === "throw" && (sim.phase < 0.74 || sim.thrown < 3)) || sim.pose === "stand" || sim.pose === "walk";
       char.update(sim.pose, sim.phase, time, holding && !(sim.pose === "throw" && sim.phase >= 0.74 && sim.phase < 1), dt);
       // fliegender Pfeil
