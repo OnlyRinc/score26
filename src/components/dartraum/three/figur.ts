@@ -331,7 +331,7 @@ export interface Player {
 }
 
 const CLIP: Record<Pose3D, string> = {
-  stand: "Idle_Loop", walk: "Walk_Loop", throw: "Idle_Loop", collect: "PickUp_Table", sit: "Sitting_Idle_Loop",
+  stand: "Idle_Loop", walk: "Walk_Loop", throw: "Idle_Loop", collect: "Idle_Loop", sit: "Sitting_Idle_Loop",
   desk: "Sitting_Talking_Loop", drink: "Idle_Talking_Loop", wave: "Interact",
 };
 
@@ -536,6 +536,18 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     if (armOut && pose !== "throw") {
       fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(qb));
       spread(armL, armOut); spread(armR, -armOut);
+    }
+    if (pose === "collect") {
+      // Pfeile aus dem Board ziehen: einmal mit der Wurfhand nach oben ans Board greifen, kurz halten, zurück
+      const u = Math.min(1, (phase * 1.8) / 1.2);
+      const k = u < 0.4 ? ease(u / 0.4) : u < 0.62 ? 1 : 1 - ease((u - 0.62) / 0.38);
+      const pull = u > 0.48 && u < 0.62 ? Math.sin(((u - 0.48) / 0.14) * Math.PI) * 0.06 : 0; // kleiner Zug nach hinten beim Herausziehen
+      const qa0 = armT.quaternion.clone(), qf0 = foreT.quaternion.clone(), qh0 = handR.quaternion.clone();
+      setWorldDir(armT, new THREE.Vector3(-sx * 0.12, Math.sin(tune("__cu", 1.0) - pull), Math.cos(tune("__cu", 1.0) - pull)).normalize());
+      setWorldDir(foreT, new THREE.Vector3(-sx * 0.05, Math.sin(tune("__cf", 1.15) - pull * 2), Math.cos(tune("__cf", 1.15) - pull * 2)).normalize());
+      if (assets.kind === "q") setHandWorld(tune("__ch", 0.9), 0.9);
+      armT.quaternion.copy(qa0.slerp(armT.quaternion, k)); foreT.quaternion.copy(qf0.slerp(foreT.quaternion, k)); handR.quaternion.copy(qh0.slerp(handR.quaternion, k));
+      root.updateMatrixWorld(true);
     }
     if (pose === "throw") {
       const w = throwPose(phase);

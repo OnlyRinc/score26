@@ -30,7 +30,7 @@ const MM = 0.36 / 225;
 function plan(uses: UsePoint[], rand: () => number, pause: boolean, collectFirst: boolean): Task[] {
   const t: Task[] = [];
   const go = (x: number, z: number) => t.push({ kind: "walk", to: [NaN, z] }, { kind: "walk", to: [x, z] });
-  const collect = () => t.push({ kind: "walk", to: [4, 0.62] }, { kind: "collect", dur: 1.2, face: FACE.board }, { kind: "walk", to: [4, 1.8] });
+  const collect = () => t.push({ kind: "walk", to: [4, STYLE === "q" ? 0.3 : 0.62] }, { kind: "collect", dur: 1.2, face: FACE.board }, { kind: "walk", to: [4, 1.8] });
   if (collectFirst) { collect(); return t; }
   if (pause) breakTasks(t, go, uses, rand);
   go(...STAND);
