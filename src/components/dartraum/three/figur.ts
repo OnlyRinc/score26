@@ -18,6 +18,8 @@ const HEIGHT = 1.7;
 
 /** Figurenstil: "q" = Quaternius-Paket (CC0) mit echter Kleidung, "tripo" = alte Chibi-Figur */
 const STYLE: "q" | "tripo" = "q";
+/** Die Quaternius-Figur hat längere Beine: beim Sitzen tiefer setzen, damit sie nicht über dem Polster schwebt */
+const QUAT_SIT_DROP = 0.13;
 
 interface Assets {
   kind: "q" | "tripo";
@@ -74,7 +76,9 @@ function retarget(assets: Assets, name: string): THREE.AnimationClip | null {
   T.traverse((o) => { if ((o as THREE.Bone).isBone) tb.set(short(o.name), o as THREE.Bone); });
   S.traverse((o) => { if ((o as THREE.Bone).isBone) sb.set(o.name, o as THREE.Bone); });
   const wq = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
-  const pairs = Object.keys(MAP).filter((k) => tb.has(k) && sb.has(MAP[k])).map((k) => {
+  // Quaternius-Finger haben eine andere Grundhaltung: nicht übertragen, sonst knicken die Hände ab
+  const skip = (k: string) => assets.kind === "q" && /Hand(Index|Middle|Ring|Pinky|Thumb)/.test(k);
+  const pairs = Object.keys(MAP).filter((k) => tb.has(k) && sb.has(MAP[k]) && !skip(k)).map((k) => {
     const t = tb.get(k)!, u = sb.get(MAP[k])!; return { t, u, tq: wq(t), uqInv: wq(u).invert() };
   });
   const hipsT = tb.get("Hips")!, pelvis = sb.get("pelvis")!;
@@ -449,7 +453,19 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   };
   play("Idle_Loop");
 
-  if (assets.kind === "q") dressQuat(model, look, name, track);
+  if (assets.kind === "q") {
+    dressQuat(model, look, name, track);
+    // Finger leicht krümmen (Wurfhand fester, wie beim Griff), Daumen bleibt
+    root.updateMatrixWorld(true);
+    const zW = new THREE.Vector3(0, 0, 1), qw = new THREE.Quaternion();
+    for (const side of ["Left", "Right"]) for (const f of ["Index", "Middle", "Ring", "Pinky"]) for (let i = 1; i <= 3; i++) {
+      const b = bones.get(`${side}Hand${f}${i}`); if (!b) continue;
+      const grip = side === S ? (f === "Index" ? 0.55 : 0.95) : 0.45;
+      const axis = zW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
+      b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, (side === "Left" ? -1 : 1) * grip));
+      b.updateMatrixWorld(true);
+    }
+  }
   const armOut = assets.kind === "q" ? 0 : (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
   const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`);
   const hipsB = bone("Hips"), spine2 = bone("Spine2");
@@ -468,7 +484,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     void _time;
     play(CLIP[pose]);
     mixer.update(dt);
-    model.position.y = assets.lift - (pose === "throw" ? 0.025 : 0);
+    model.position.y = assets.lift - (pose === "throw" ? 0.025 : 0) - (assets.kind === "q" && (pose === "sit" || pose === "desk") ? QUAT_SIT_DROP : 0);
     dartHolder.visible = holding && pose !== "drink"; cup.visible = pose === "drink";
     root.updateMatrixWorld(true);
     if (armOut && pose !== "throw") {
@@ -484,9 +500,11 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       up.set(0, 1, 0).applyQuaternion(root.getWorldQuaternion(qb));
       turn(hipsB, -sx * 0.45, up); turn(spine2, sx * 0.2, up);
       // Beine nur in der Richtung nachführen, die Verdrehung bleibt erhalten: vorderer Fuß Richtung Board, hinterer Fuß quer
-      turn(thighF, sx * 0.3, up); turn(thighB, -sx * 0.75, up);
-      aim(thighF, calfF, new THREE.Vector3(sx * 0.06, -1, 0.32)); aim(calfF, bone(`${S}Foot`), new THREE.Vector3(sx * 0.03, -1, 0.12));
-      aim(thighB, calfB, new THREE.Vector3(-sx * 0.1, -1, -0.28)); aim(calfB, bone(`${O}Foot`), new THREE.Vector3(-sx * 0.06, -1, -0.38));
+      // die Quaternius-Figur hat längere Beine: kürzerer Ausfallschritt, hinterer Fuß weniger quer
+      const q = assets.kind === "q";
+      turn(thighF, sx * 0.3, up); turn(thighB, -sx * (q ? 0.45 : 0.75), up);
+      aim(thighF, calfF, new THREE.Vector3(sx * 0.06, -1, q ? 0.1 : 0.32)); aim(calfF, bone(`${S}Foot`), new THREE.Vector3(sx * 0.03, -1, q ? 0.02 : 0.12));
+      aim(thighB, calfB, new THREE.Vector3(-sx * 0.1, -1, q ? -0.16 : -0.28)); aim(calfB, bone(`${O}Foot`), new THREE.Vector3(-sx * 0.06, -1, q ? -0.24 : -0.38));
       setWorldDir(armT, new THREE.Vector3(sx * 0.15, Math.sin(lift - Math.PI / 2), Math.cos(lift - Math.PI / 2)).normalize());
       setWorldDir(foreT, new THREE.Vector3(sx * 0.05, Math.sin(lift - Math.PI / 2 + bend), Math.cos(lift - Math.PI / 2 + bend)).normalize());
     }
