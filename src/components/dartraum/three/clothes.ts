@@ -109,7 +109,7 @@ function bindPositions(m: THREE.SkinnedMesh) {
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------------- Trikot ----------------
-/** Rundum-Textur fürs Trikot: Rücken (halb) | Seite | Brust | Seite | Rücken (halb), Rücken gespiegelt, damit er von hinten richtig lesbar ist */
+/** Rundum-Textur fürs Trikot: Rücken (rechte Hälfte) | Seite | Brust | Seite | Rücken (linke Hälfte) */
 function jerseyWrap(j: Jersey, name: string): THREE.CanvasTexture {
   const t = jerseyTextures(j, name);
   const W = 2048, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -119,9 +119,10 @@ function jerseyWrap(j: Jersey, name: string): THREE.CanvasTexture {
   x.drawImage(img(t.side), (BW / 2) * W, 0, SW * W, H);
   x.drawImage(img(t.side), (BW / 2 + SW + BW) * W, 0, SW * W, H);
   x.drawImage(img(t.front), (BW / 2 + SW) * W, 0, BW * W, H);
-  // Rücken: liegt über der Naht hinten, gespiegelt
-  x.save(); x.translate((BW / 2) * W, 0); x.scale(-1, 1); x.drawImage(img(t.back), -(BW / 2) * W, 0, BW * W, H); x.restore();
-  x.save(); x.translate(W, 0); x.scale(-1, 1); x.drawImage(img(t.back), -(BW / 2) * W, 0, BW * W, H); x.restore();
+  // Rücken liegt über der Naht hinten: rechte Bildhälfte am Anfang, linke am Ende (nicht spiegeln, sonst ist der Name falsch herum)
+  const bk = img(t.back) as HTMLCanvasElement, bw = bk.width, bh = bk.height;
+  x.drawImage(bk, bw / 2, 0, bw / 2, bh, 0, 0, (BW / 2) * W, H);
+  x.drawImage(bk, 0, 0, bw / 2, bh, W - (BW / 2) * W, 0, (BW / 2) * W, H);
   for (const k of [t.front, t.back, t.side]) k.dispose();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return tex;
@@ -131,8 +132,8 @@ export interface Garment { geo: THREE.BufferGeometry; mat: THREE.Material }
 
 export function buildJersey(m: THREE.SkinnedMesh, j: Jersey, name: string): Garment[] {
   const b = bindPositions(m);
-  const top = b.neck.y + (b.neck.y - b.spine2.y) * 0.25, hem = b.hips.y - (b.hips.y - b.kneeL.y) * 0.32;
-  const sleeve = b.armL.x + (b.foreL.x - b.armL.x) * 0.5, shoulder = b.armL.x * 1.1;
+  const top = b.neck.y + (b.neck.y - b.spine2.y) * 0.25, hem = b.hips.y - (b.hips.y - b.kneeL.y) * 0.14; // endet knapp unter dem Hosenbund
+  const sleeve = b.armL.x + (b.foreL.x - b.armL.x) * 0.62, shoulder = b.armL.x * 1.1;
   const cz = b.spine2.z;
   const geo = garment(m, (q) => {
     const { p } = q, ax = Math.abs(p.x);
@@ -187,13 +188,13 @@ function fabricTexture(color: string, detail: string, jeans: boolean): THREE.Can
 
 export function buildPants(m: THREE.SkinnedMesh, pants: { id: string; color: string; detail: string }): Garment[] {
   const b = bindPositions(m);
-  const waist = b.hips.y + (b.spine2.y - b.hips.y) * 0.18, ankle = b.footL.y + (b.kneeL.y - b.footL.y) * 0.1;
+  const waist = b.hips.y - (b.hips.y - b.kneeL.y) * 0.04, ankle = b.footL.y + (b.kneeL.y - b.footL.y) * 0.1;
   const geo = garment(m, (q) => {
     const { p } = q;
     if (p.y > waist || p.y < ankle || q.w(/Hand|Arm/) > 0.1) return null;
     // je Bein ein Winkel um die Beinachse, die Naht liegt innen
     const lx = p.x >= 0 ? b.legL.x : -b.legL.x, th = Math.atan2((p.x - lx) * Math.sign(p.x || 1), p.z - b.legL.z);
-    return { off: 0.009 + 0.004 * ss(waist - 0.05, waist, p.y), u: 0.5 + th / (2 * Math.PI), v: p.y * 1.4 };
+    return { off: 0.009 + 0.012 * ss(waist - 0.1 * (b.spine2.y - b.hips.y), waist, p.y), u: 0.5 + th / (2 * Math.PI), v: p.y * 1.4 };
   }, { wrap: true });
   if (!geo) return [];
   const map = fabricTexture(pants.color, pants.detail, pants.id.includes("jeans"));
@@ -226,11 +227,12 @@ export function buildShoes(m: THREE.SkinnedMesh, shoe: { upper: string; sole: st
 /** Unter den kurzen Ärmeln: nackte Unterarme in Hautfarbe (der Grundkörper trägt dort einen schwarzen Anzug) */
 export function buildForearms(m: THREE.SkinnedMesh, skin: THREE.Color): Garment[] {
   const b = bindPositions(m);
-  const from = b.armL.x + (b.foreL.x - b.armL.x) * 0.42, wrist = b.handL.x + (b.handL.x - b.foreL.x) * 0.2;
+  const from = b.armL.x + (b.foreL.x - b.armL.x) * 0.55, wrist = b.handL.x + (b.handL.x - b.foreL.x) * 0.2;
   const geo = garment(m, (q) => {
     const ax = Math.abs(q.p.x);
-    if (ax < from || ax > wrist || q.w(/Hand/) > 0.85 || q.w(/Arm|Hand/) < 0.5) return null;
-    return { off: 0.007 * (1 - 0.6 * ss(b.handL.x, wrist, ax)), u: 0, v: 0 };
+    if (ax < from || q.w(/Arm|Hand/) < 0.5) return null;
+    // Unterarm etwas dicker, Hand und Finger nur hauchdünn überziehen (gleiche Hautfarbe, kein Spalt am Handgelenk)
+    return { off: 0.0035 * (1 - 0.4 * ss(b.handL.x, wrist, ax)), u: 0, v: 0 };
   }, { rim: 0 });
   return geo ? [{ geo, mat: new THREE.MeshStandardMaterial({ color: skin, roughness: 0.62 }) }] : [];
 }
