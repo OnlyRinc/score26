@@ -483,7 +483,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       const axis = axisW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
       b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, a)); b.updateMatrixWorld(true);
     };
-    const GRIP: Record<string, number[]> = { Index: [0.35, 0.95, 0.7], Middle: [0.45, 0.95, 0.7], Ring: [0.6, 1.0, 0.7], Pinky: [1.3, 1.2, 0.8] };
+    const GRIP: Record<string, number[]> = { Index: [0.35, 0.95, 0.7], Middle: [0.45, 0.95, 0.7], Ring: [0.6, 1.0, 0.7], Pinky: [tune("__p1", 0.7), tune("__p2", 0.8), tune("__p3", 0.5)] };
     // Hände des Pakets sind recht groß: etwas verkleinern (Skalierung wird von den Animationen nicht verändert)
     // Unterarm etwas kürzer und schmaler (Verhältnis zum Oberarm), die Hand gleicht das aus
     const foreS = tune("__fore", 0.86);
