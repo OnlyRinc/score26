@@ -9,7 +9,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type { Look } from "@/lib/dartraum/catalog";
 import { buildDart, type Pose3D } from "./three/character";
-import { buildPlayer, loadPlayerAssets, type Player } from "./three/figur";
+import { STYLE, buildPlayer, loadPlayerAssets, type Player } from "./three/figur";
 import { BOARD, OCHE_Z, buildRoom, loadFurniture, type BuiltRoom } from "./three/room";
 import { STAGE_RECT, buildItems, footprintMarker, placeObject, type BuiltItems, type UsePoint } from "./three/items";
 import { FURNITURE_BY_ID, canPlace, snap, type Placed } from "@/lib/dartraum/furniture";
@@ -19,7 +19,8 @@ import { fonts } from "./three/textures";
 // ---------------- Ablauf ----------------
 type Task = { kind: "walk"; to: [number, number] } | { kind: Exclude<Pose3D, "walk">; dur: number; face: number; lift?: number };
 const FACE = { board: Math.PI, east: Math.PI / 2, south: 0, west: -Math.PI / 2 };
-const STAND: [number, number] = [4.08, OCHE_Z + 0.32];
+// Wurfplatz: vorderer Fuß soll knapp hinter der Abwurflinie stehen (die Quaternius-Figur macht einen kürzeren Schritt)
+const STAND: [number, number] = [4.08, OCHE_Z + (STYLE === "q" ? 0.2 : 0.32)];
 /** Test-Version: die Figur spielt im Schnitt diesen 3-Dart-Average (später aus Level und Spielerstatistik) */
 const TEST_AVERAGE = 65;
 /** Board im Raum ist größer als ein echtes: Meter pro Board-Millimeter (Board-Radius 0.36 m = 225 mm) */

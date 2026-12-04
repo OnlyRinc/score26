@@ -17,7 +17,7 @@ const BASE = "/models/dartraum/";
 const HEIGHT = 1.7;
 
 /** Figurenstil: "q" = Quaternius-Paket (CC0) mit echter Kleidung, "tripo" = alte Chibi-Figur */
-const STYLE: "q" | "tripo" = "q";
+export const STYLE: "q" | "tripo" = "q";
 /** Die Quaternius-Figur hat längere Beine: beim Sitzen tiefer setzen, damit sie nicht über dem Polster schwebt */
 const QUAT_SIT_DROP = 0.13;
 
