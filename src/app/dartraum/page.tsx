@@ -13,7 +13,7 @@ import {
 const Snap3D = dynamic(() => import("@/components/dartraum/Snap3D").then((m) => m.Snap3D), { ssr: false, loading: () => <div className="aspect-square w-full" /> });
 import { DartImage } from "@/components/dartraum/Dart";
 import { RoomTab } from "@/components/dartraum/RoomTab";
-import { ROOM_STYLES } from "@/lib/dartraum/furniture";
+import { ROOM_SIZES, normalizeLayout } from "@/lib/dartraum/furniture";
 import dynamic from "next/dynamic";
 const Figure3DLazy = dynamic(() => import("@/components/dartraum/Figure3D").then((m) => m.Figure3D), { ssr: false, loading: () => <div className="h-[340px]" /> });
 import { Button, Card, Empty, Loading, Page, PageHeader, Segmented, cx, inputCls } from "@/components/ui";
@@ -79,7 +79,7 @@ function PlayerPick() {
             <Link key={p.id} href={`/dartraum/?p=${p.id}`} className="tile rounded-3xl border border-line bg-gradient-to-b from-pink-dark/25 to-surface p-3 text-center">
               <Snap3D look={normalizeLook(dartraum[p.id]?.look)} name={displayName(p)} view="body" alt={displayName(p)} className="mx-auto aspect-square h-auto w-full" />
               <div className="mt-2 truncate font-display text-2xl uppercase">{displayName(p)}</div>
-              <div className="text-xs uppercase tracking-widest text-muted">{(ROOM_STYLES[dartraum[p.id]?.room ?? 0] ?? ROOM_STYLES[0]).name}</div>
+              <div className="text-xs uppercase tracking-widest text-muted">{(ROOM_SIZES[dartraum[p.id]?.roomCfg?.size ?? (dartraum[p.id]?.layout ? 1 : 0)] ?? ROOM_SIZES[0]).name}</div>
             </Link>
           ))}
         </div>
@@ -89,6 +89,32 @@ function PlayerPick() {
 }
 
 type Tab = "room" | "wardrobe" | "achievements" | "coins";
+
+/** Kleine Grafiken für die vier Bereiche (statt Emojis) */
+function TabIcon({ tab, className = "" }: { tab: Tab; className?: string }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      {tab === "room" && (<>
+        <path d="M6 20 24 8l18 12v20H6z" {...common} />
+        <circle cx="24" cy="26" r="8" {...common} /><circle cx="24" cy="26" r="4.5" {...common} /><circle cx="24" cy="26" r="1.3" fill="currentColor" />
+        <path d="M14 40h20" {...common} />
+      </>)}
+      {tab === "wardrobe" && (<>
+        <path d="M17 8l-9 5 3 8 4-2v21h18V19l4 2 3-8-9-5c-1 3-4 5-7 5s-6-2-7-5z" {...common} />
+        <path d="M18 27h12" {...common} />
+      </>)}
+      {tab === "achievements" && (<>
+        <path d="M16 6h16l-3 12h-10z" {...common} /><circle cx="24" cy="30" r="10" {...common} />
+        <path d="m24 24 1.8 3.6 4 .6-2.9 2.8.7 4L24 33.1 20.4 35l.7-4-2.9-2.8 4-.6z" fill="currentColor" stroke="none" />
+      </>)}
+      {tab === "coins" && (<>
+        <ellipse cx="22" cy="14" rx="13" ry="5" {...common} /><path d="M9 14v8c0 2.8 5.8 5 13 5s13-2.2 13-5v-8" {...common} />
+        <path d="M9 22v8c0 2.8 5.8 5 13 5" {...common} /><circle cx="34" cy="33" r="8" {...common} /><path d="M34 29v8M31.5 31h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" {...common} strokeWidth={1.4} />
+      </>)}
+    </svg>
+  );
+}
 
 function Profile({ pid }: { pid: string }) {
   const router = useRouter();
@@ -100,34 +126,71 @@ function Profile({ pid }: { pid: string }) {
   const balance = e.total - profile.spent;
   const unlocked = unlockedAchievements(e.facts);
   const name = (look.backName || displayName(player)).toUpperCase();
+  const size = ROOM_SIZES[profile.roomCfg?.size ?? (profile.layout ? 1 : 0)] ?? ROOM_SIZES[0];
+  const boards = normalizeLayout(profile.layout)?.filter((p) => p.id === "board" || p.id === "edart").length ?? 1;
+  const guests = profile.guests?.length ?? 0;
+
+  const tiles: { id: Tab; title: string; sub: ReactNode; accent: string }[] = [
+    { id: "room", title: "Mein Raum", sub: <>{size.name} · {boards} {boards === 1 ? "Board" : "Boards"}{guests ? ` · ${guests + 1} Leute` : ""}</>, accent: "text-pink" },
+    { id: "wardrobe", title: "Ausstatten", sub: "Trikot, Kopf & Darts", accent: "text-cyan" },
+    { id: "achievements", title: "Erfolge", sub: <>
+      <span className="tabular">{unlocked.size} von {ACHIEVEMENTS.length}</span>
+      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-gradient-to-r from-pink to-cyan" style={{ width: `${Math.round((unlocked.size / ACHIEVEMENTS.length) * 100)}%` }} /></span>
+    </>, accent: "text-[#f3d77f]" },
+    { id: "coins", title: "Coins", sub: <span className="tabular">{balance.toLocaleString("de-DE")} auf dem Konto</span>, accent: "text-[#f3d77f]" },
+  ];
 
   return (
     <Page>
       <PageHeader title={<>Dartraum <span className="text-pink">· {displayName(player)}</span></>} back="/dartraum/" right={<Coins value={balance} />} />
       <SandboxBanner />
-      <Segmented value={tab} onChange={setTab} size="lg" className="mb-5"
-        options={[{ value: "room", label: "Raum" }, { value: "wardrobe", label: "Ausstatten" }, { value: "achievements", label: `Erfolge ${unlocked.size}/${ACHIEVEMENTS.length}` }, { value: "coins", label: "Coins" }]} />
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
+            className={cx("tile flex items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[.98]",
+              tab === t.id ? "border-pink bg-gradient-to-br from-pink/25 to-surface shadow-[0_0_0_1px_rgba(214,60,224,.35)]" : "border-line bg-surface/80 hover:border-white/25")}>
+            <span className={cx("grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-black/30", t.accent)}><TabIcon tab={t.id} className="h-9 w-9" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-xl uppercase leading-tight">{t.title}</span>
+              <span className="block truncate text-xs text-muted">{t.sub}</span>
+            </span>
+          </button>
+        ))}
+      </div>
 
       {tab === "room" && <RoomTab pid={pid} look={look} name={name} trophies={e.facts.tournamentsWon.length} medals={unlocked.size} />}
 
       {tab === "wardrobe" && <Wardrobe pid={pid} look={look} defaultName={displayName(player)} />}
 
       {tab === "achievements" && (
-        <div className="stagger grid gap-3 sm:grid-cols-2">
-          {ACHIEVEMENTS.map((a) => {
-            const p = a.progress(e.facts);
-            const done = p >= 1;
+        <div className="space-y-6">
+          {[{ title: "Geschafft", done: true }, { title: "Noch offen", done: false }].map((grp) => {
+            const list = ACHIEVEMENTS.filter((a) => (a.progress(e.facts) >= 1) === grp.done);
+            if (!list.length) return null;
             return (
-              <div key={a.id} className={cx("rounded-2xl border p-4", done ? "border-[#e8c25a]/50 bg-gradient-to-br from-[#e8c25a]/15 to-surface" : "border-line bg-surface/80")}>
-                <div className="flex items-center gap-3">
-                  <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl", done ? "bg-gradient-to-br from-[#fff1b8] via-[#e8c25a] to-[#a87b1c]" : "bg-surface-2 grayscale")}>🏅</span>
-                  <div className="min-w-0">
-                    <div className="font-display text-xl uppercase">{a.name}</div>
-                    <div className="text-sm text-muted">{a.desc}</div>
-                  </div>
-                </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-gradient-to-r from-pink to-cyan transition-all duration-700" style={{ width: `${Math.round(p * 100)}%` }} />
+              <div key={grp.title}>
+                <div className="mb-2 text-xs uppercase tracking-widest text-muted">{grp.title} · {list.length}</div>
+                <div className="stagger grid gap-3 sm:grid-cols-2">
+                  {list.map((a) => {
+                    const p = a.progress(e.facts);
+                    const done = p >= 1;
+                    return (
+                      <div key={a.id} className={cx("rounded-2xl border p-4", done ? "border-[#e8c25a]/50 bg-gradient-to-br from-[#e8c25a]/15 to-surface" : "border-line bg-surface/80")}>
+                        <div className="flex items-center gap-3">
+                          <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-full", done ? "bg-gradient-to-br from-[#fff1b8] via-[#e8c25a] to-[#a87b1c] text-[#5a3d00]" : "bg-surface-2 text-muted")}>
+                            <TabIcon tab="achievements" className="h-7 w-7" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-display text-xl uppercase">{a.name}</div>
+                            <div className="text-sm text-muted">{a.desc}</div>
+                          </div>
+                        </div>
+                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
+                          <div className="h-full rounded-full bg-gradient-to-r from-pink to-cyan transition-all duration-700" style={{ width: `${Math.round(p * 100)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );
@@ -136,21 +199,28 @@ function Profile({ pid }: { pid: string }) {
       )}
 
       {tab === "coins" && (
-        <Card>
-          <table className="w-full">
-            <thead><tr className="text-left text-xs uppercase tracking-widest text-muted"><th className="py-2">Wofür</th><th className="py-2 text-right">Anzahl</th><th className="py-2 text-right">Coins</th></tr></thead>
-            <tbody className="divide-y divide-line">
-              {e.lines.map((l) => (
-                <tr key={l.key} className={l.count ? "" : "text-muted"}>
-                  <td className="py-2">{l.label}</td><td className="py-2 text-right tabular">{l.count}</td><td className="py-2 text-right font-semibold tabular">{l.coins.toLocaleString("de-DE")}</td>
-                </tr>
-              ))}
-              <tr><td className="pt-3 font-semibold">Verdient</td><td /><td className="pt-3 text-right font-semibold tabular">{e.total.toLocaleString("de-DE")}</td></tr>
-              <tr><td className="py-2 font-display text-xl uppercase">Kontostand</td><td /><td className="py-2 text-right"><Coins value={balance} /></td></tr>
-            </tbody>
-          </table>
-          <p className="mt-3 text-xs text-muted">Coins zählen nur für beendete Matches und Trainings. Im Testmodus wird beim Ausprobieren nichts abgezogen.</p>
-        </Card>
+        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+          <Card className="text-center lg:self-start">
+            <div className="text-xs uppercase tracking-widest text-muted">Kontostand</div>
+            <div className="my-3 flex justify-center"><Coins value={balance} className="!px-5 !py-2 text-3xl" /></div>
+            <div className="text-sm text-muted">Verdient: <span className="tabular text-white">{e.total.toLocaleString("de-DE")}</span> · Ausgegeben: <span className="tabular text-white">{profile.spent.toLocaleString("de-DE")}</span></div>
+            <p className="mt-3 text-xs text-muted">Coins gibt es für beendete Matches, Turniere und Trainings. Damit schaltest du später Möbel, Boards, größere Räume und Kleidung frei.</p>
+          </Card>
+          <Card>
+            <div className="mb-2 text-xs uppercase tracking-widest text-muted">Wofür es Coins gab</div>
+            <table className="w-full">
+              <thead><tr className="text-left text-xs uppercase tracking-widest text-muted"><th className="py-2">Wofür</th><th className="py-2 text-right">Anzahl</th><th className="py-2 text-right">Coins</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {e.lines.map((l) => (
+                  <tr key={l.key} className={l.count ? "" : "text-muted"}>
+                    <td className="py-2">{l.label}</td><td className="py-2 text-right tabular">{l.count}</td><td className="py-2 text-right font-semibold tabular">{l.coins.toLocaleString("de-DE")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-xs text-muted">Im Testmodus wird beim Ausprobieren nichts abgezogen.</p>
+          </Card>
+        </div>
       )}
       <div className="mt-6"><Button variant="ghost" onClick={() => router.push("/dartraum/")}>‹ Anderer Spieler</Button></div>
     </Page>

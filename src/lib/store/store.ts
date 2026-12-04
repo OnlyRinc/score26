@@ -7,7 +7,7 @@ import { DEFAULT_TIEBREAKERS } from "@/lib/tournament";
 import type { FixtureResult, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
 import type { TrainingEvent, TrainingSettings } from "@/lib/training/training";
 import { DEFAULT_LOOK, normalizeLook, type Look } from "@/lib/dartraum/catalog";
-import type { Placed } from "@/lib/dartraum/furniture";
+import type { Guest, Placed, RoomCfg } from "@/lib/dartraum/furniture";
 
 /** Dartraum-Profil eines Spielers. Verdiente Coins werden aus den Spielen berechnet, hier steht nur, was ausgegeben wurde. */
 export interface DartraumProfile {
@@ -18,6 +18,10 @@ export interface DartraumProfile {
   room: number;
   /** Aufgestellte Möbel; fehlt es, gilt der Grundraum */
   layout?: Placed[];
+  /** Raumgröße, Boden, Wände, Licht; fehlt es, wird es aus dem alten Raum-Stil abgeleitet */
+  roomCfg?: RoomCfg;
+  /** Weitere Leute im Raum */
+  guests?: Guest[];
 }
 export const emptyProfile = (): DartraumProfile => ({ look: { ...DEFAULT_LOOK }, owned: [], spent: 0, room: 0 });
 
@@ -37,6 +41,9 @@ export interface AppState {
   setRoom(playerId: string, level: number): void;
   /** Aufgestellte Möbel speichern */
   setLayout(playerId: string, layout: Placed[]): void;
+  /** Raum gestalten (Größe, Boden, Wände, Licht), optional mit neuem Aufbau */
+  setRoomCfg(playerId: string, cfg: RoomCfg, layout?: Placed[]): void;
+  setGuests(playerId: string, guests: Guest[]): void;
 
   createTraining(settings: TrainingSettings, playerId: string | undefined, playerName: string): string;
   addTrainingEvent(id: string, e: TrainingEvent): void;
@@ -241,6 +248,20 @@ export const useStore = create<AppState>()(
         set((s) => {
           const pr = s.dartraum[pid] ?? emptyProfile();
           return { dartraum: { ...s.dartraum, [pid]: { ...pr, layout } } };
+        });
+      },
+
+      setRoomCfg(pid, roomCfg, layout) {
+        set((s) => {
+          const pr = s.dartraum[pid] ?? emptyProfile();
+          return { dartraum: { ...s.dartraum, [pid]: { ...pr, roomCfg, ...(layout ? { layout } : {}) } } };
+        });
+      },
+
+      setGuests(pid, guests) {
+        set((s) => {
+          const pr = s.dartraum[pid] ?? emptyProfile();
+          return { dartraum: { ...s.dartraum, [pid]: { ...pr, guests } } };
         });
       },
 

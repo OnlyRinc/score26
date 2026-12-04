@@ -2,13 +2,17 @@
 // Wandmöbel: Rückseite liegt bei z = 0, Höhe ist fest. Board-Zubehör (fixed) wird direkt in Raumkoordinaten gebaut.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { FURNITURE_BY_ID, footprint, localToRoom, type FurnitureUse, type Placed } from "@/lib/dartraum/furniture";
+import {
+  FURNITURE_BY_ID, boardsOf, footprint, isDarkRoom, laneOf, localToRoom, roomDims, stageRect, type BoardSpot, type FurnitureUse, type Placed, type RoomCfg,
+} from "@/lib/dartraum/furniture";
+import type { DartSetup, Jersey } from "@/lib/dartraum/catalog";
 import { CYAN, PINK, foamTexture, fonts, neonText, signTexture } from "./textures";
+import { DART_ITEMS, type Screen } from "./dartitems";
 
 export const BOARD_POS = new THREE.Vector3(4, 1.73, 0.06);
 export const OCHE = 2.37;
 export const STAGE_RECT = { x0: 2.6, x1: 5.4, z0: 0, z1: 5.2, h: 0.1 };
-const WALL_H = 3.1, N = 8;
+const WALL_H = 3.1;
 
 /** Möbel aus Quaternius "Ultimate House Interior" (CC0), passend zur Quaternius-Figur. Das Paket ist etwa doppelt so groß wie in Metern. */
 const QUAT_FURNITURE: Record<string, { n: string; s: number | [number, number, number]; dx?: number; dz?: number; dy?: number; rot?: number }> = {
@@ -27,7 +31,8 @@ const QUAT_FURNITURE: Record<string, { n: string; s: number | [number, number, n
   rug_oval_A: { n: "qi_Carpet_Round", s: [0.6, 0.3, 0.6], dy: 0.012 },
 };
 
-interface Ctx { kit?: THREE.Object3D; info: { name: string }; keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
+export interface ItemsInfo { name: string; trophies?: number; medals?: number; darts?: DartSetup; jersey?: Jersey }
+export interface Ctx { kit?: THREE.Object3D; info: ItemsInfo; W: number; D: number; cur?: Placed; screens: Map<string, Screen>; keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
 
 function helpers(g: THREE.Group, c: Ctx) {
   const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => c.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o }));
@@ -61,7 +66,7 @@ function helpers(g: THREE.Group, c: Ctx) {
   return { M, add, box, cyl, glow, put, plate };
 }
 
-type Builder = (h: ReturnType<typeof helpers>, c: Ctx, style: number) => void;
+export type Builder = (h: ReturnType<typeof helpers>, c: Ctx, style: number) => void;
 
 const BUILD: Record<string, Builder> = {
   // ---- Sitzen
@@ -233,11 +238,12 @@ const FIXED: Record<string, Builder> = {
       d.position.set(-s * C / 2, 0, 0); d.castShadow = true; piv.add(d); h.add(piv);
     }
   },
-  led: (h, _c, style) => {
-    h.box(N - 0.1, 0.03, 0.03, h.glow(style === 4 ? PINK : CYAN, 3), N / 2, 0.12, 0.065, 0.01);
-    h.box(0.03, 0.03, N - 0.1, h.glow(style === 4 ? CYAN : PINK, 3), 0.065, 0.12, N / 2, 0.01);
-    h.box(N - 0.1, 0.03, 0.03, h.glow(PINK, 2.5), N / 2, WALL_H - 0.08, 0.065, 0.01);
-    const fill = new THREE.PointLight(PINK, 2.5, 7, 1.5); fill.position.set(1.5, 2.4, 6.5); h.add(fill);
+  led: (h, c, style) => {
+    const { W, D } = c;
+    h.box(W - 0.1, 0.03, 0.03, h.glow(style === 4 ? PINK : CYAN, 3), W / 2, 0.12, 0.065, 0.01);
+    h.box(0.03, 0.03, D - 0.1, h.glow(style === 4 ? CYAN : PINK, 3), 0.065, 0.12, D / 2, 0.01);
+    h.box(W - 0.1, 0.03, 0.03, h.glow(PINK, 2.5), W / 2, WALL_H - 0.08, 0.065, 0.01);
+    const fill = new THREE.PointLight(PINK, 2.5, 7, 1.5); fill.position.set(1.5, 2.4, D - 1.5); h.add(fill);
   },
   stage: (h) => {
     const S = STAGE_RECT;
@@ -266,12 +272,22 @@ const FIXED: Record<string, Builder> = {
 
 export interface UsePoint { uid: string; kind: FurnitureUse["kind"]; x: number; z: number; face: number; lift: number; front: [number, number] }
 
+/** Ein Board im Raum mit seinem Bildschirm für den Spielstand */
+export interface BoardRender {
+  spot: BoardSpot;
+  screen?: Screen;
+  /** Meter pro Board-Millimeter (das Board im Raum ist größer als ein echtes) */
+  mm: number;
+}
+
 export interface BuiltItems {
   group: THREE.Group;
   /** Jedes aufgestellte Möbel als eigene Gruppe (userData.uid) zum Antippen und Verschieben */
   objects: Map<string, THREE.Group>;
   uses: UsePoint[];
-  stage: boolean;
+  boards: BoardRender[];
+  /** Bühne am Haupt-Board, falls aufgebaut */
+  stage: { x0: number; x1: number; z0: number; z1: number; h: number } | null;
   animate: (t: number) => void;
   dispose: () => void;
 }
@@ -288,30 +304,53 @@ export function placeObject(o: THREE.Object3D, p: Placed) {
   o.position.set(p.x, 0, p.z); o.rotation.y = (p.rot % 4) * (Math.PI / 2);
 }
 
-export function buildItems(layout: Placed[], style: number, kit: THREE.Object3D | undefined, info: { name: string }): BuiltItems {
+/** Board-Zubehör, das an jedes Steeldart-Board kommt */
+const PER_BOARD = new Set(["surround", "mat", "cabinet", "ledring"]);
+
+export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D | undefined, info: ItemsInfo): BuiltItems {
   const group = new THREE.Group();
   const toDispose: { dispose: () => void }[] = [];
   const anims: ((t: number) => void)[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => { toDispose.push(x); return x; };
-  const ctx: Ctx = { kit, info, keep, anims };
+  const { w: W, d: D } = roomDims(cfg.size);
+  const ctx: Ctx = { kit, info, keep, anims, W, D, screens: new Map() };
+  // alte Stil-Nummer für die Möbel: dunkle Räume bekommen Leuchtakzente
+  const style = isDarkRoom(cfg) ? (cfg.wall === "black" ? 4 : 3) : 1;
   const objects = new Map<string, THREE.Group>();
   const uses: UsePoint[] = [];
+  const spots = boardsOf(layout);
   for (const p of layout) {
     const def = FURNITURE_BY_ID.get(p.id);
-    const b = def?.fixed ? FIXED[p.id] : BUILD[p.id];
+    const b = def?.fixed ? FIXED[p.id] : BUILD[p.id] ?? DART_ITEMS[p.id];
     if (!def || !b) continue;
     const g = new THREE.Group(); g.userData.uid = p.uid;
-    b(helpers(g, ctx), ctx, style);
+    ctx.cur = p;
+    if (def.fixed) {
+      // Zubehör ist um das Board bei x = 4 gebaut: für jedes Board an seine Stelle schieben
+      const targets = PER_BOARD.has(p.id) ? spots.filter((s) => s.kind === "steel") : p.id === "led" ? [{ x: 4 }] : spots.slice(0, 1);
+      for (const t of targets) {
+        const sub = new THREE.Group(); sub.position.x = t.x - BOARD_POS.x;
+        b(helpers(sub, ctx), ctx, style); g.add(sub);
+      }
+    } else b(helpers(g, ctx), ctx, style);
     placeObject(g, p);
     group.add(g); objects.set(p.uid, g);
     if (def.use) {
       const [x, z] = localToRoom(p, def.use.dx, def.use.dz);
       const front = localToRoom(p, def.use.approach[0], def.use.approach[1]);
-      uses.push({ uid: p.uid, kind: def.use.kind, x, z, face: (p.rot % 4) * (Math.PI / 2) + def.use.face, lift: def.use.lift, front });
+      const face = (p.rot % 4) * (Math.PI / 2) + def.use.face;
+      uses.push({ uid: p.uid, kind: def.use.kind, x, z, face, lift: def.use.lift, front });
+      // weitere Sitzplätze (z. B. Couch links und rechts)
+      for (const dx of def.seats ?? []) {
+        const [sx, sz] = localToRoom(p, dx, def.use.dz), sf = localToRoom(p, dx, def.use.approach[1]);
+        uses.push({ uid: `${p.uid}:${dx}`, kind: def.use.kind, x: sx, z: sz, face, lift: def.use.lift, front: sf });
+      }
     }
   }
+  ctx.cur = undefined;
+  const boards: BoardRender[] = spots.map((spot) => ({ spot, screen: ctx.screens.get(spot.uid), mm: (spot.kind === "steel" ? 0.36 : 0.26) / 225 }));
   return {
-    group, objects, uses, stage: layout.some((p) => p.id === "stage"),
+    group, objects, uses, boards, stage: layout.some((p) => p.id === "stage") ? stageRect(layout) : null,
     animate: (t) => anims.forEach((a) => a(t)),
     dispose: () => {
       group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.kit) m.geometry.dispose(); });
@@ -322,11 +361,11 @@ export function buildItems(layout: Placed[], style: number, kit: THREE.Object3D 
 
 /** Markierung unter dem Möbel beim Verschieben: grün = passt, rot = passt nicht */
 export function footprintMarker(p: Placed, ok: boolean): THREE.Mesh {
-  const r = footprint(p);
   const def = FURNITURE_BY_ID.get(p.id);
+  const r = def?.board ? laneOf(p) : footprint(p);
   const wall = def?.wall;
   const w = Math.max(0.3, r.x1 - r.x0), d = Math.max(0.3, r.z1 - r.z0);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: ok ? "#3ee08a" : "#ff3b5c", transparent: true, opacity: 0.45, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set((r.x0 + r.x1) / 2, wall ? 0.02 : 0.03, (r.z0 + r.z1) / 2); m.renderOrder = 5;
+  m.rotation.x = -Math.PI / 2; m.position.set((r.x0 + r.x1) / 2, wall && !def?.board ? 0.02 : 0.03, (r.z0 + r.z1) / 2); m.renderOrder = 5;
   return m;
 }
