@@ -98,8 +98,8 @@ export const GLASSES: readonly { id: string; name: string }[] = [
 export const HATS: readonly { id: string; name: string; price: number; color?: boolean; g?: "m" | "f" }[] = [
   { id: "none", name: "Ohne", price: 0 }, { id: "cap", name: "Cap", price: 120, color: true }, { id: "capback", name: "Cap verkehrt", price: 120, color: true },
   { id: "beanie", name: "Mütze", price: 100, color: true }, { id: "headband", name: "Stirnband", price: 80, color: true },
-  { id: "cowboy", name: "Cowboyhut", price: 300, g: "m" }, { id: "helmet", name: "Bauhelm", price: 150 }, { id: "witch", name: "Hexenhut", price: 400, g: "f" },
-  { id: "crown", name: "Krone", price: 1000, g: "m" },
+  { id: "cowboy", name: "Cowboyhut", price: 300 }, { id: "helmet", name: "Bauhelm", price: 150 }, { id: "witch", name: "Hexenhut", price: 400 },
+  { id: "crown", name: "Krone", price: 1000 },
 ];
 /** Liste für Mann oder Frau */
 export const forGender = <T extends { g?: "m" | "f" }>(list: readonly T[], g: string) => list.filter((x) => !x.g || x.g === g);

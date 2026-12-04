@@ -50,6 +50,8 @@ const HEAD_PARTS: Record<"m" | "f", Record<string, HeadDef>> = {
     King: { hair: ["Hair_White"], hat: ["Gold"], split: true },
     Farmer: { hat: ["Beige", "Red"] },
     Worker: { hat: ["Worker_Yellow"], beard: ["Moustache"] },
+    // aus dem Frauenpaket übernommen (nur der Hut)
+    Witch: { hat: ["Purple", "Gold"] },
   },
   f: {
     Casual: { face: ["Skin", "Brown"], brows: ["Hair_Brown"], hair: ["Hair_Blond"] },
@@ -60,6 +62,9 @@ const HEAD_PARTS: Record<"m" | "f", Record<string, HeadDef>> = {
     Adventurer: { face: ["Skin", "Brown"], hair: ["Hair_Brown"] },
     Witch: { hair: ["Hair_Black"], hat: ["Purple", "Gold"] },
     Worker: { hat: ["Worker_Yellow"] },
+    // aus dem Männerpaket übernommen (nur der Hut)
+    Farmer: { hat: ["Beige", "Red"] },
+    King: { hat: ["Gold"] },
   },
 };
 /** Auswahl → Kopf, von dem das Teil kommt */
@@ -68,7 +73,7 @@ const HAIR_FROM: Record<"m" | "f", Record<string, string>> = {
   f: { bob: "Casual", longf: "Soldier", curly: "Formal", undercut: "SciFi", tied: "Adventurer", open: "Witch", mohawk: "Punk", bald: "" },
 };
 const BEARD_FROM: Record<string, [string, "beard" | "split"]> = { full: ["Adventurer", "split"], goatee: ["Punk", "beard"], mustache: ["Worker", "beard"] };
-const HAT_FROM: Record<"m" | "f", Record<string, string>> = { m: { cowboy: "Farmer", helmet: "Worker", crown: "King" }, f: { helmet: "Worker", witch: "Witch" } };
+const HAT_FROM: Record<"m" | "f", Record<string, string>> = { m: { cowboy: "Farmer", helmet: "Worker", crown: "King", witch: "Witch" }, f: { cowboy: "Farmer", helmet: "Worker", crown: "King", witch: "Witch" } };
 /** Gesicht: vom Haar-Kopf, sonst vom Standardkopf */
 const FACE_DEFAULT = { m: "Suit", f: "Casual" };
 
@@ -216,6 +221,16 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   const hatHead = HAT_FROM[g][look.hat];
   if (hatHead) {
     const hat = show(hatHead, P[hatHead]?.hat);
+    // Hexenhut des Pakets ist sehr groß: etwas kleiner und tiefer auf den Kopf
+    if (look.hat === "witch") {
+      const box = new THREE.Box3(); for (const m of hat) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
+      const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2), k = 0.94, dy = -size.y * 0.02;
+      for (const m of hat) {
+        const geo = track(m.geometry.clone()); const pa = geo.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < pa.count; i++) pa.setXYZ(i, pivot.x + (pa.getX(i) - pivot.x) * k, pivot.y + (pa.getY(i) - pivot.y) * k + dy, pivot.z + (pa.getZ(i) - pivot.z) * k);
+        pa.needsUpdate = true; geo.computeBoundingBox(); m.geometry = geo;
+      }
+    }
     for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m).min.y);
     // Krone sitzt auf dem Kopf: Haare darunter bleiben
     if (look.hat === "crown") hatBottom = Infinity;
@@ -252,12 +267,12 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   const bi = skinMesh.skeleton.bones.findIndex((b) => b.name === "Head");
   if (bi < 0) return null;
   // Frauenköpfe des Pakets haben oben keinen Schädel (den deckt sonst die Frisur ab): eigene Kopfhaut darunterlegen
-  if (g === "f" && (look.hair === "bald" || look.hair === "mohawk" || look.hair === "tied")) {
+  if (g === "f" && (look.hair === "bald" || look.hair === "mohawk" || look.hair === "tied" || (!!hatHead && look.hat !== "crown"))) {
     const bone = skinMesh.skeleton.bones[bi];
     const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(skinMesh.skeleton.boneInverses[bi]); bone.add(holder);
     const base = sb.max.y - size.y * 0.24;
     const geo = track(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2));
-    const k = look.hair === "tied" ? 0.88 : 1;
+    const k = look.hair === "tied" || (hatHead && look.hair !== "bald") ? 0.88 : look.hat === "witch" ? 0.9 : 1;
     geo.scale(size.x * 0.52 * k, size.x * 0.5 * k, size.z * 0.55 * k);
     const sm = (skinMesh.material as THREE.MeshStandardMaterial);
     const mat = track(sm.clone()); mat.flatShading = true;
