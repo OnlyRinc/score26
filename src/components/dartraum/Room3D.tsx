@@ -420,7 +420,7 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
   useEffect(() => {
     let cancelled = false;
     const make = async () => {
-      const assets = await loadPlayerAssets();
+      const assets = await loadPlayerAssets(look);
       const st = stage.current; if (!st || cancelled) return;
       const char = buildPlayer(assets, look, name);
       if (st.char) { char.root.position.copy(st.char.root.position); char.root.rotation.copy(st.char.root.rotation); st.char.root.removeFromParent(); st.char.dispose(); }

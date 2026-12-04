@@ -8,6 +8,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HAIR_COLORS, PANTS, SHOES, type Look } from "@/lib/dartraum/catalog";
 import { buildForearms, buildJersey, buildPants, buildShoes } from "./clothes";
 import { buildGlasses, buildHat } from "./accessories";
+import { dressQuat, renameQuatBones } from "./quat";
 import { buildDart, type Pose3D } from "./character";
 import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture, type HairRig, type HairTex } from "./hairgen";
 
@@ -15,7 +16,11 @@ const BASE = "/models/dartraum/";
 /** Gesamthöhe der Figur in Metern */
 const HEIGHT = 1.7;
 
+/** Figurenstil: "q" = Quaternius-Paket (CC0) mit echter Kleidung, "tripo" = alte Chibi-Figur */
+const STYLE: "q" | "tripo" = "q";
+
 interface Assets {
+  kind: "q" | "tripo";
   figur: THREE.Group;
   scale: number;
   lift: number;
@@ -23,26 +28,29 @@ interface Assets {
   clips: Map<string, THREE.AnimationClip>;
   retargeted: Map<string, THREE.AnimationClip>;
 }
-let assetsPromise: Promise<Assets> | null = null;
+const assetsCache = new Map<string, Promise<Assets>>();
 
-export function loadPlayerAssets(): Promise<Assets> {
-  if (assetsPromise) return assetsPromise;
+export function loadPlayerAssets(look?: Pick<Look, "gender">): Promise<Assets> {
+  const file = STYLE === "q" ? (look?.gender === "f" ? "q-female.glb" : "q-male.glb") : "figur.glb";
+  const hit = assetsCache.get(file); if (hit) return hit;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  assetsPromise = Promise.all([
-    loader.loadAsync(BASE + "figur.glb"), loader.loadAsync(BASE + "player.glb"), loader.loadAsync(BASE + "anims.glb"),
+  const assetsPromise = Promise.all([
+    loader.loadAsync(BASE + file), loader.loadAsync(BASE + "player.glb"), loader.loadAsync(BASE + "anims.glb"),
   ]).then(([f, src, a]) => {
+    if (STYLE === "q") renameQuatBones(f.scene);
     f.scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(f.scene);
     const scale = HEIGHT / (box.max.y - box.min.y);
-    const assets: Assets = { figur: f.scene, scale, lift: -box.min.y * scale, source: src.scene, clips: new Map(a.animations.map((c) => [c.name, c])), retargeted: new Map() };
+    const assets: Assets = { kind: STYLE, figur: f.scene, scale, lift: -box.min.y * scale, source: src.scene, clips: new Map(a.animations.map((c) => [c.name, c])), retargeted: new Map() };
     // alle benötigten Bewegungen einmal vorab übertragen, damit es beim Spielen nicht ruckelt
     const t0 = performance.now();
     for (const n of new Set(Object.values(CLIP))) retarget(assets, n);
     (window as unknown as { __retargetMs?: number }).__retargetMs = performance.now() - t0;
     return assets;
   });
-  assetsPromise.catch(() => { assetsPromise = null; });
+  assetsCache.set(file, assetsPromise);
+  assetsPromise.catch(() => { assetsCache.delete(file); });
   return assetsPromise;
 }
 
@@ -332,7 +340,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   model.traverse((o) => {
     const m = o as THREE.SkinnedMesh; if (!m.isMesh) return;
     m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
-    if (m.isSkinnedMesh) track(shapeBody(m, BUILD_SHAPE[look.build] ?? {}, fem));
+    if (m.isSkinnedMesh && assets.kind !== "q") track(shapeBody(m, BUILD_SHAPE[look.build] ?? {}, fem));
   });
   const bones = new Map<string, THREE.Bone>();
   model.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(short(o.name), o as THREE.Bone); });
@@ -349,7 +357,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const tint = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1]);
   // Aus der Kopfform geformte Haare und Bärte: hängen wie der Körper am Skelett
   model.traverse((o) => {
-    const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh || m.userData.shell) return;
+    const m = o as THREE.SkinnedMesh; if (assets.kind === "q" || !m.isSkinnedMesh || m.userData.shell) return;
     const headSet = new Set(m.skeleton.bones.map((b, i) => (/Head(Top_End)?$/.test(short(b.name)) ? i : -1)).filter((i) => i >= 0));
     const fr = headFrame(m.geometry, headSet);
     const hairMat = (kind: HairTex, alpha = false) => {
@@ -393,7 +401,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     }
   });
   for (const piece of [HAIR_PIECES[look.hair], BEARD_PIECES[look.beard]]) {
-    if (!piece) continue;
+    if (!piece || assets.kind === "q") continue;
     loadPiece(piece).then((o) => {
       if (!o || !alive) return;
       fitPiece(o, hBox, piece);
@@ -441,7 +449,8 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   };
   play("Idle_Loop");
 
-  const armOut = (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
+  if (assets.kind === "q") dressQuat(model, look, name, track);
+  const armOut = assets.kind === "q" ? 0 : (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
   const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`);
   const hipsB = bone("Hips"), spine2 = bone("Spine2");
   const thighF = bone(`${S}UpLeg`), calfF = bone(`${S}Leg`), thighB = bone(`${O}UpLeg`), calfB = bone(`${O}Leg`);

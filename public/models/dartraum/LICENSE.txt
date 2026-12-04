@@ -6,3 +6,5 @@ Für Score26 verkleinert und komprimiert.
 - Frisuren und Bart (hair.glb): Universal Base Characters, Hairstyles, von Quaternius, CC0
 - Möbel (furniture.glb): KayKit Furniture Bits und KayKit Restaurant Bits (Kühlschrank, Bistrotisch) von Kay Lousberg, https://kaylousberg.itch.io, CC0
 figur.glb: Spielerfigur von Felix, erstellt mit Tripo AI (Lizenz laut Tripo-Plan von Felix prüfen).
+
+q-male.glb / q-female.glb: Teile aus "Ultimate Modular Men" und "Ultimate Modular Women" von Quaternius (quaternius.com), Lizenz CC0 1.0 (Public Domain).

@@ -110,7 +110,7 @@ const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max
 
 // ---------------- Trikot ----------------
 /** Rundum-Textur fürs Trikot: Rücken (rechte Hälfte) | Seite | Brust | Seite | Rücken (linke Hälfte) */
-function jerseyWrap(j: Jersey, name: string): THREE.CanvasTexture {
+export function jerseyWrap(j: Jersey, name: string): THREE.CanvasTexture {
   const t = jerseyTextures(j, name);
   const W = 2048, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d")!;

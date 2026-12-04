@@ -1,0 +1,109 @@
+// Figur aus dem Quaternius-Paket "Ultimate Modular Men/Women" (CC0).
+// Pro Geschlecht liegt eine Datei mit einem Skelett und allen Teilen (Oberteil, Hose, Schuhe, Kopf mit Frisur).
+// Pro Spieler wird nur je ein Teil sichtbar geschaltet und eingefärbt; das T-Shirt bekommt das Trikot als Textur.
+import * as THREE from "three";
+import { HAIR_COLORS, PANTS, SHOES, SKIN_TONES, type Look } from "@/lib/dartraum/catalog";
+import { jerseyWrap } from "./clothes";
+
+/** Knochennamen des Pakets (nach dem Laden ohne Punkt, z. B. "UpperArmL") auf Mixamo-Namen umstellen, damit Animationen und Wurfhaltung passen */
+const BONES: Record<string, string> = {
+  Hips: "Hips", Abdomen: "Spine", Torso: "Spine1", Chest: "Spine2", Neck: "Neck", Head: "Head",
+  Shoulder: "Shoulder", UpperArm: "Arm", LowerArm: "ForeArm", Wrist: "Hand", UpperLeg: "UpLeg", LowerLeg: "Leg", Foot: "Foot",
+};
+export function renameQuatBones(scene: THREE.Object3D) {
+  // Die Dateien sind in einer Animationshaltung gespeichert: Knochen zurück in die Ruhelage (T-Pose) setzen
+  scene.updateMatrixWorld(true);
+  let sk: THREE.Skeleton | null = null;
+  scene.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!sk && m.isSkinnedMesh) sk = m.skeleton; });
+  (sk as THREE.Skeleton | null)?.pose();
+  scene.traverse((o) => {
+    if (!(o as THREE.Bone).isBone) return;
+    const m = /^([A-Za-z]+?)(\d?)\.?([LR])$/.exec(o.name);
+    if (m) {
+      const [, base, num, side] = m, S = side === "L" ? "Left" : "Right";
+      if (num && /Index|Middle|Ring|Pinky|Thumb/.test(base)) o.name = `${S}Hand${base}${num}`;
+      else if (BONES[base]) o.name = S + BONES[base];
+    } else if (BONES[o.name]) o.name = BONES[o.name];
+  });
+  // Im Paket hängen die Füße als IK-Steuerknochen an der Wurzel und die Beine am "Body":
+  // für unsere Animationen Füße an die Unterschenkel und Beine an die Hüfte hängen (Weltlage bleibt)
+  const byName = new Map<string, THREE.Object3D>();
+  scene.traverse((o) => { if ((o as THREE.Bone).isBone) byName.set(o.name, o); });
+  for (const S of ["Left", "Right"]) {
+    const hips = byName.get("Hips"), up = byName.get(S + "UpLeg"), low = byName.get(S + "Leg"), foot = byName.get(S + "Foot");
+    if (hips && up) hips.attach(up);
+    if (low && foot) low.attach(foot);
+  }
+  scene.updateMatrixWorld(true);
+}
+
+/** Welche Teile aus der Datei zu welcher Auswahl gehören */
+const HEADS: Record<"m" | "f", Record<string, string>> = {
+  m: { short: "Suit", buzz: "Suit", fade: "Beach", quiff: "Casual_Hoodie", curly: "Casual_2", slick: "Suit", mohawk: "Punk", long: "Adventurer", longcurly: "Adventurer", bob: "Casual_Hoodie", ponytail: "Adventurer", bun: "Suit", bald: "Suit" },
+  f: { short: "SciFi", buzz: "SciFi", fade: "SciFi", quiff: "Punk", curly: "Formal", bob: "Casual", long: "Formal", longcurly: "Formal", ponytail: "Soldier", bun: "Suit", mohawk: "Punk", bald: "SciFi" },
+};
+const BODY = { m: "Casual_2", f: "Casual" };
+const LEGS: Record<"m" | "f", Record<string, string>> = {
+  m: { black: "Suit", jeans: "Casual_2", darkjeans: "Casual_2", grey: "Suit", beige: "Suit" },
+  f: { black: "Suit", jeans: "Casual", darkjeans: "Casual", grey: "Suit", beige: "Casual" },
+};
+const FEET: Record<"m" | "f", Record<string, string>> = {
+  m: { "sneaker-white": "Casual_2", "sneaker-black": "Casual_2", dress: "Suit", runner: "Casual_2" },
+  f: { "sneaker-white": "Casual", "sneaker-black": "Casual", dress: "Suit", runner: "Casual" },
+};
+
+const lum = (c: THREE.Color) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+
+/** Zylinder-UVs um die Körperachse fürs T-Shirt (das Paket hat nur Farb-UVs) */
+function wrapUVs(g: THREE.BufferGeometry, cz: number, y0: number, y1: number) {
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    uv[i * 2] = 0.5 + Math.atan2(x, z - cz) / (2 * Math.PI);
+    uv[i * 2 + 1] = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+  }
+  // Dreiecke über der Naht hinten: kleine u-Werte um 1 verschieben (Textur wiederholt sich), sonst läuft das ganze Bild durch das Dreieck
+  if (!g.index) for (let t = 0; t < p.count; t += 3) {
+    const us = [uv[t * 2], uv[t * 2 + 2], uv[t * 2 + 4]];
+    if (Math.max(...us) - Math.min(...us) > 0.5) for (let k = 0; k < 3; k++) if (us[k] < 0.5) uv[(t + k) * 2] += 1;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+
+export function dressQuat(model: THREE.Object3D, look: Look, name: string, track: <T extends { dispose: () => void }>(x: T) => T) {
+  const g = look.gender === "f" ? "f" : "m";
+  const head = HEADS[g][look.hair] ?? HEADS[g].short;
+  const want = new Set([`Body_${BODY[g]}`, `Legs_${LEGS[g][look.pants] ?? BODY[g]}`, `Feet_${FEET[g][look.shoes] ?? BODY[g]}`, `Head_${head}`]);
+  const skin = new THREE.Color(SKIN_TONES[look.skin] ?? SKIN_TONES[1]);
+  const hair = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1]);
+  const pants = PANTS.find((x) => x.id === look.pants) ?? PANTS[0];
+  const shoe = SHOES.find((x) => x.id === look.shoes) ?? SHOES[0];
+  const objs: THREE.Object3D[] = [];
+  model.traverse((o) => { if (/^(Body|Legs|Feet|Head)_/.test(o.name)) objs.push(o); });
+  for (const o of objs) {
+    o.visible = want.has(o.name);
+    if (!o.visible) continue;
+    const part = o.name.split("_")[0];
+    o.traverse((c) => {
+      const m = c as THREE.SkinnedMesh; if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial, n = src.name;
+      const mat = track(src.clone()); m.material = mat;
+      mat.flatShading = false; mat.roughness = 0.8; mat.metalness = 0;
+      if (/^Skin/.test(n)) mat.color.copy(skin).multiplyScalar(n === "Skin" ? 1 : 0.85);
+      else if (/^Hair|Eyebrows/.test(n) && look.hair !== "bald") mat.color.copy(hair).multiplyScalar(n === "Eyebrows" ? 0.7 : 1);
+      else if (part === "Legs" && !/Skin|Belt|Black/.test(n)) mat.color.set(pants.color);
+      else if (part === "Feet" && !/Skin/.test(n)) mat.color.set(lum(src.color) > 0.5 ? shoe.sole : shoe.upper);
+      else if (part === "Body" && !/Skin/.test(n)) {
+        // T-Shirt: Trikot-Textur über Zylinder-UVs
+        const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); m.geometry = track(geo);
+        geo.computeBoundingBox(); const bb = geo.boundingBox!;
+        wrapUVs(geo, (bb.min.z + bb.max.z) / 2, bb.min.y, bb.max.y);
+        const map = jerseyWrap(look.jersey, look.backName ?? name); map.wrapS = THREE.RepeatWrapping; track(map);
+        mat.map = map; mat.color.set("#ffffff"); mat.vertexColors = false;
+      }
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    });
+  }
+  // Glatze: Kopf ohne Haare
+  if (look.hair === "bald") model.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && /^Hair/.test((m.material as THREE.Material).name)) m.visible = false; });
+}

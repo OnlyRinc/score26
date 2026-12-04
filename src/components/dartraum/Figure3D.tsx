@@ -69,7 +69,7 @@ export function Figure3D({ look, name, className = "", pose = "stand" }: { look:
   useEffect(() => {
     let cancelled = false;
     const make = async () => {
-      const assets = await loadPlayerAssets();
+      const assets = await loadPlayerAssets(look);
       const s = st.current; if (!s || cancelled) return;
       const ch = buildPlayer(assets, look, name);
       s.char?.root.removeFromParent(); s.char?.dispose();
