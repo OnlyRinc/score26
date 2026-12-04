@@ -12,7 +12,7 @@ import { buildDart, type Pose3D } from "./three/character";
 import { STYLE, buildPlayer, loadPlayerAssets, type Player } from "./three/figur";
 import { BOARD, OCHE_Z, buildRoom, loadFurniture, type BuiltRoom } from "./three/room";
 import { STAGE_RECT, buildItems, footprintMarker, placeObject, type BuiltItems, type UsePoint } from "./three/items";
-import { FURNITURE_BY_ID, canPlace, snap, type Placed } from "@/lib/dartraum/furniture";
+import { FURNITURE_BY_ID, canPlace, footprint, snap, type Placed } from "@/lib/dartraum/furniture";
 import { endVisit, legAverage, newLeg, playDart, sigmaForAverage, visitOver, type LegState } from "@/lib/dartraum/legsim";
 import { fonts } from "./three/textures";
 
@@ -295,7 +295,7 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
 
     // Ziehen zum Drehen, Mausrad und Zwei-Finger zum Zoomen
     const pts = new Map<number, { x: number; y: number }>();
-    let pinch = 0;
+    let pinch = 0, pinchMid: { clientX: number; clientY: number } | null = null;
     // Einrichten: Möbel antippen und auf dem Boden verschieben
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
     let drag: { uid: string; orig: Placed; cur: Placed; off: [number, number]; ok: boolean } | null = null;
@@ -304,11 +304,26 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
       if (marker) { marker.removeFromParent(); marker.geometry.dispose(); (marker.material as THREE.Material).dispose(); marker = null; }
       if (p && !FURNITURE_BY_ID.get(p.id)?.fixed) { marker = footprintMarker(p, ok); scene.add(marker); }
     };
-    const floorAtPointer = (e: PointerEvent) => {
+    const floorAtPointer = (e: { clientX: number; clientY: number }) => {
       const r = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       return ray.ray.intersectPlane(floorPlane, hitPt) ? [hitPt.x, hitPt.z] as [number, number] : null;
+    };
+    /** Zoomen zu der Stelle unter Finger oder Mauszeiger: dieser Punkt bleibt beim Zoomen an seinem Platz */
+    const zoomAt = (k: number, clientX: number, clientY: number) => {
+      const c = ctl.current, old = c.zoom, z = Math.max(0.8, Math.min(4, old * k));
+      if (z === old) return;
+      const at = floorAtPointer({ clientX, clientY });
+      c.zoom = z;
+      if (at) {
+        const f = old / z;
+        c.target.x = at[0] + (c.target.x - at[0]) * f; c.target.z = at[1] + (c.target.z - at[1]) * f;
+      }
+      // ganz herausgezoomt: wieder auf die Raummitte
+      if (z <= 1.15) { c.target.x = 4; c.target.z = 4; }
+      c.target.x = Math.max(0.5, Math.min(7.5, c.target.x)); c.target.z = Math.max(0.5, Math.min(7.5, c.target.z));
+      resize();
     };
     const pickItem = (e: PointerEvent): string | null => {
       const items = stage.current?.items; if (!items) return null;
@@ -322,7 +337,13 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
         const p = uid ? layout_.current.find((x) => x.uid === uid) : undefined;
         if (p && !FURNITURE_BY_ID.get(p.id)?.fixed) return uid!;
       }
-      return null;
+      // Finger knapp daneben (z. B. zwischen Tischbeinen): Möbel nehmen, auf dessen Stellfläche getippt wurde, das ausgewählte zuerst
+      const at = floorAtPointer(e); if (!at) return null;
+      const inside = layout_.current.filter((p) => {
+        const d = FURNITURE_BY_ID.get(p.id); if (!d || d.fixed || d.wall) return false;
+        const r = footprint(p); return at[0] >= r.x0 - 0.1 && at[0] <= r.x1 + 0.1 && at[1] >= r.z0 - 0.1 && at[1] <= r.z1 + 0.1;
+      });
+      return (inside.find((p) => p.uid === edit_.current.selected) ?? inside[0])?.uid ?? null;
     };
     const onDown = (e: PointerEvent) => {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); renderer.domElement.setPointerCapture(e.pointerId);
@@ -359,12 +380,20 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
       p.x = e.clientX; p.y = e.clientY;
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch) { ctl.current.zoom = Math.max(0.8, Math.min(4, ctl.current.zoom * (d / pinch))); resize(); }
-        pinch = d;
+        const mid = { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 };
+        if (pinch) {
+          // zwei Finger verschieben: Ansicht mitziehen
+          if (pinchMid && ctl.current.zoom > 1.15) {
+            const f0 = floorAtPointer(pinchMid), f1 = floorAtPointer(mid);
+            if (f0 && f1) { const t = ctl.current.target; t.x = Math.max(0.5, Math.min(7.5, t.x + f0[0] - f1[0])); t.z = Math.max(0.5, Math.min(7.5, t.z + f0[1] - f1[1])); }
+          }
+          zoomAt(d / pinch, mid.clientX, mid.clientY);
+        }
+        pinch = d; pinchMid = mid;
       }
     };
     const onUp = (e: PointerEvent) => {
-      pts.delete(e.pointerId); pinch = 0;
+      pts.delete(e.pointerId); pinch = 0; pinchMid = null;
       if (drag) {
         const d = drag; drag = null;
         const moved = d.cur.x !== d.orig.x || d.cur.z !== d.orig.z || d.cur.rot !== d.orig.rot;
@@ -375,7 +404,7 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
       }
     };
     (stage.current as unknown as { setMarker: typeof setMarker }).setMarker = setMarker;
-    const onWheel = (e: WheelEvent) => { e.preventDefault(); ctl.current.zoom = Math.max(0.8, Math.min(4, ctl.current.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); resize(); };
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.1 : 0.9, e.clientX, e.clientY); };
     const c = renderer.domElement;
     c.addEventListener("pointerdown", onDown); c.addEventListener("pointermove", onMove); c.addEventListener("pointerup", onUp); c.addEventListener("pointercancel", onUp); c.addEventListener("wheel", onWheel, { passive: false });
 
@@ -435,7 +464,7 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
     return () => { cancelled = true; };
   }, [look, name]);
 
-  const zoom = (k: number) => { ctl.current.zoom = Math.max(0.8, Math.min(4, ctl.current.zoom * k)); stage.current?.resize(); };
+  const zoom = (k: number) => { ctl.current.zoom = Math.max(0.8, Math.min(4, ctl.current.zoom * k)); if (ctl.current.zoom <= 1.15) ctl.current.target.set(4, 0.9, 4); stage.current?.resize(); };
   const btn = "grid h-11 w-11 place-items-center rounded-xl border border-white/15 bg-black/40 text-2xl text-white backdrop-blur transition active:scale-90";
 
   return (
@@ -447,7 +476,7 @@ export function Room3D({ level, layout, look, name, trophies, medals, editing = 
       <div className="absolute right-3 top-3 flex flex-col gap-2">
         <button className={btn} aria-label="Hineinzoomen" onClick={() => zoom(1.2)}>+</button>
         <button className={btn} aria-label="Herauszoomen" onClick={() => zoom(1 / 1.2)}>−</button>
-        <button className={btn} aria-label="Ansicht zurücksetzen" onClick={() => { ctl.current.az = 0; ctl.current.zoom = 1.15; stage.current?.resize(); }}>⟲</button>
+        <button className={btn} aria-label="Ansicht zurücksetzen" onClick={() => { ctl.current.az = 0; ctl.current.zoom = 1.15; ctl.current.target.set(4, 0.9, 4); stage.current?.resize(); }}>⟲</button>
       </div>
       <div className="pointer-events-none absolute bottom-3 left-4 text-xs text-white/50">Wischen zum Drehen · zwei Finger zum Zoomen</div>
     </div>
