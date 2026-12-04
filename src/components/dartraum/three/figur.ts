@@ -343,8 +343,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
  */
 function throwPose(phase: number): { upper: number; fore: number; wrist: number; hand: number; palm: number } {
   // hand = Richtung der Finger über der Waagerechten (Handgelenk): beim Ausholen nach hinten geklappt, beim Nachschwingen nach unten
-  const AIM = { upper: 0.02, fore: 1.2, wrist: 0.25, hand: 0.35, palm: 0.6 }, BACK = { upper: 0.04, fore: 2.05, wrist: 0.7, hand: 1.65, palm: 0.6 };
-  const REL = { upper: 0.08, fore: 0.3, wrist: -0.35, hand: 0.05, palm: 0.9 }, FOLLOW = { upper: 0.22, fore: -0.05, wrist: -0.75, hand: -0.45, palm: 1.8 };
+  const AIM = { upper: 0.05, fore: 1.15, wrist: 0.25, hand: tune("__haim", 1.1), palm: 0.4 }, BACK = { upper: 0.07, fore: 1.5, wrist: 0.7, hand: 1.5, palm: 0.4 };
+  const REL = { upper: 0.08, fore: 0.3, wrist: -0.35, hand: 0.5, palm: 0.7 }, FOLLOW = { upper: 0.22, fore: -0.05, wrist: -0.75, hand: -0.3, palm: 1.6 };
   const blend = (a: typeof AIM, b: typeof AIM, t: number) => ({ upper: mix(a.upper, b.upper, t), fore: mix(a.fore, b.fore, t), wrist: mix(a.wrist, b.wrist, t), hand: mix(a.hand, b.hand, t), palm: mix(a.palm, b.palm, t) });
   if (phase < 0.42) { const p = blend(AIM, AIM, 0); p.fore += Math.sin(phase * 30) * 0.015; return p; } // ruhig zielen, minimales Nachjustieren
   if (phase < 0.6) return blend(AIM, BACK, ease((phase - 0.42) / 0.18)); // kontrolliert zurückziehen
@@ -483,9 +483,12 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       const axis = axisW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
       b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, a)); b.updateMatrixWorld(true);
     };
-    const GRIP: Record<string, number[]> = { Index: [0.55, 0.7, 0.35], Middle: [0.65, 0.75, 0.4], Ring: [1.2, 1.2, 0.8], Pinky: [1.3, 1.2, 0.8] };
+    const GRIP: Record<string, number[]> = { Index: [0.35, 0.95, 0.7], Middle: [0.45, 0.95, 0.7], Ring: [0.6, 1.0, 0.7], Pinky: [1.3, 1.2, 0.8] };
+    // Hände des Pakets sind recht groß: etwas verkleinern (Skalierung wird von den Animationen nicht verändert)
+    for (const side of ["Left", "Right"]) bones.get(`${side}Hand`)?.scale.setScalar(tune("__hand", 0.78));
+    root.updateMatrixWorld(true);
     for (const side of ["Left", "Right"]) {
-      const sg = side === "Left" ? -1 : 1, throwing = side === S;
+      const sg = (side === "Left" ? -1 : 1) * tune("__curl", 1), throwing = side === S;
       for (const f of ["Index", "Middle", "Ring", "Pinky"]) for (let i = 1; i <= 3; i++) {
         const b = bones.get(`${side}Hand${f}${i}`); if (!b) continue;
         rotW(b, new THREE.Vector3(0, 0, 1), sg * (throwing ? GRIP[f][i - 1] : 0.45));
@@ -545,7 +548,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       aim(thighB, calfB, new THREE.Vector3(-sx * 0.1, -1, q ? -0.16 : -0.28)); aim(calfB, bone(`${O}Foot`), new THREE.Vector3(-sx * 0.06, -1, q ? -0.24 : -0.38));
       // Nur der Wurfarm arbeitet: Oberarm zeigt ruhig nach vorn (Ellenbogen auf fast gleicher Höhe),
       // der Unterarm schwingt um den Ellenbogen, das Handgelenk klappt beim Abwurf mit durch
-      setWorldDir(armT, new THREE.Vector3(-sx * 0.12, Math.sin(w.upper), Math.cos(w.upper)).normalize());
+      setWorldDir(armT, new THREE.Vector3(-sx * tune("__armIn", -0.25), Math.sin(w.upper), Math.cos(w.upper)).normalize());
       const foreDir = new THREE.Vector3(-sx * 0.04, Math.sin(w.fore), Math.cos(w.fore)).normalize();
       setWorldDir(foreT, foreDir);
       if (assets.kind === "q") {
