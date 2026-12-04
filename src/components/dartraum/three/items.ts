@@ -213,10 +213,30 @@ const FIXED: Record<string, Builder> = {
     s.rotation.x = Math.PI / 2; s.position.set(BOARD_POS.x, BOARD_POS.y, 0.02); s.receiveShadow = true; h.add(s);
   },
   mat: (h, _c, style) => { h.box(1.2, 0.012, 3.3, h.M(style >= 3 ? "#1a1a22" : "#2a2a30", { roughness: 0.95 }), BOARD_POS.x, 0, 0.04 + 1.65, 0.005); },
-  ledring: (h) => {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.035, 12, 64), h.glow("#dff6ff", 0.55));
-    ring.position.set(BOARD_POS.x, BOARD_POS.y, 0.12); h.add(ring);
-    const bl = new THREE.PointLight("#e8f6ff", 0.5, 2, 2); bl.position.set(BOARD_POS.x, BOARD_POS.y, 0.6); h.add(bl);
+  ledring: (h, c) => {
+    // Wie ein echtes Board-Ringlicht: außen ein schwarzes Gehäuse mit leicht glänzender Kante,
+    // die LEDs sitzen innen und strahlen nur auf die Scheibe
+    const R0 = 0.47, R1 = 0.55, Z0 = 0.035, Z1 = 0.12; // Innen-/Außenradius, Tiefe ab Wand
+    const prof = [
+      new THREE.Vector2(R0, Z0), new THREE.Vector2(R1, Z0), new THREE.Vector2(R1, Z1 - 0.01), new THREE.Vector2(R1 - 0.006, Z1),
+      new THREE.Vector2(R0 + 0.008, Z1), new THREE.Vector2(R0, Z1 - 0.008), new THREE.Vector2(R0, Z0),
+    ];
+    const housing = new THREE.Mesh(new THREE.LatheGeometry(prof, 72), h.M("#0a0a0c", { roughness: 0.55, metalness: 0.15 }));
+    housing.rotation.x = Math.PI / 2; housing.position.set(BOARD_POS.x, BOARD_POS.y, 0); housing.castShadow = true; h.add(housing);
+    // feine helle Kante vorne am Gehäuse
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(R1 - 0.003, 0.0035, 6, 96), h.M("#8a8f99", { roughness: 0.25, metalness: 0.9 }));
+    edge.position.set(BOARD_POS.x, BOARD_POS.y, Z1 - 0.004); h.add(edge);
+    // LED-Streifen an der Innenseite (zeigt zur Boardmitte, von außen kaum zu sehen)
+    const led = new THREE.Mesh(new THREE.CylinderGeometry(R0 - 0.002, R0 - 0.002, 0.02, 96, 1, true), c.keep(new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#f4fbff", emissiveIntensity: 0.6, side: THREE.BackSide })));
+    led.rotation.x = Math.PI / 2; led.position.set(BOARD_POS.x, BOARD_POS.y, Z1 - 0.025); h.add(led);
+    // Licht: von vorne gleichmäßig auf die Scheibe, eng begrenzt, damit nur das Board heller wird
+    const spot = new THREE.SpotLight("#f6fbff", 1.2, 1.6, Math.atan(R0 / 0.55), 0.35, 1);
+    spot.position.set(BOARD_POS.x, BOARD_POS.y, 0.6); spot.target.position.set(BOARD_POS.x, BOARD_POS.y, 0); h.add(spot); h.add(spot.target);
+    // dazu rundherum vom Ring aus (wie die LEDs am Rand), schattenfrei
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2, pl = new THREE.PointLight("#eef7ff", 0.06, 0.7, 2);
+      pl.position.set(BOARD_POS.x + Math.cos(a) * (R0 - 0.04), BOARD_POS.y + Math.sin(a) * (R0 - 0.04), Z1 - 0.02); h.add(pl);
+    }
   },
   cabinet: (h) => {
     const f = fonts();

@@ -25,11 +25,13 @@ export function flightPath(shape: DartSetup["flight"], len: number, top: boolean
   const y = (v: number) => (s * v).toFixed(2);
   const L = len;
   switch (shape) {
-    case "slim": return `M${L} ${y(1.5)} C${L - 6} ${y(4)} ${L - 12} ${y(10)} ${L - 15} ${y(10.5)} L1 ${y(10.5)} L0 ${y(1.5)} Z`;
+    // Echte Flights: vorne schmal am Schaft, die Vorderkante läuft lang und leicht geschwungen nach außen
+    // bis zu einer spitzen hinteren Ecke, die Hinterkante geht fast gerade zurück zum Schaft
+    case "slim": return `M${L} ${y(1.5)} C${L - 5} ${y(4.5)} ${L - 16} ${y(9)} 0.6 ${y(11)} C1.6 ${y(8)} 1.6 ${y(4.5)} 1.2 ${y(1.5)} Z`;
     case "kite": return `M${L} ${y(1.5)} L${L - 20} ${y(15)} L2 ${y(6)} L0 ${y(1.5)} Z`;
     case "pear": return `M${L} ${y(1.5)} C${L - 4} ${y(6)} ${L - 10} ${y(16)} ${L - 18} ${y(16)} C${L - 24} ${y(16)} 3 ${y(13)} 1 ${y(9)} L0 ${y(1.5)} Z`;
-    case "shape": return `M${L} ${y(1.5)} C${L - 5} ${y(6)} ${L - 12} ${y(15)} ${L - 15} ${y(17)} L0 ${y(13)} L0 ${y(1.5)} Z`;
-    default: return `M${L} ${y(1.5)} C${L - 4} ${y(6)} ${L - 9} ${y(15.5)} ${L - 12} ${y(16)} L1 ${y(16)} C0 ${y(16)} 0 ${y(15)} 0 ${y(14)} L0 ${y(1.5)} Z`;
+    case "shape": return `M${L} ${y(1.5)} C${L - 3} ${y(6.5)} ${L - 13} ${y(14)} 0 ${y(18)} L4.5 ${y(1.5)} Z`;
+    default: return `M${L} ${y(1.5)} C${L - 4} ${y(6.5)} ${L - 14} ${y(14)} 0 ${y(17)} C1.8 ${y(12)} 1.8 ${y(6)} 1.2 ${y(1.5)} Z`;
   }
 }
 
@@ -65,7 +67,7 @@ export function Dart({ setup, uid }: { setup: DartSetup; uid: string }) {
   const c1 = setup.flightColor, c2 = setup.flightColor2;
   const flightDeco = (top: boolean) => {
     switch (setup.flightDesign) {
-      case "club26": return <><path d={`M0 ${top ? -1.5 : 1.5} L${flightLen} ${top ? -1.5 : 1.5}`} stroke={c2} strokeWidth="2.4" /><text x={flightLen * 0.42} y={top ? -5.5 : 11} textAnchor="middle" fontSize="8.5" fontFamily="var(--font-kaushan), cursive" fill={c2} stroke={OUT} strokeWidth=".4" paintOrder="stroke">26</text></>;
+      case "club26": return <><path d={`M0 ${top ? -1.5 : 1.5} L${flightLen} ${top ? -1.5 : 1.5}`} stroke={c2} strokeWidth="2.4" /><text x={flightLen * 0.3} y={top ? -5.5 : 11} textAnchor="middle" fontSize="8.5" fontFamily="var(--font-kaushan), cursive" fill={c2} stroke={OUT} strokeWidth=".4" paintOrder="stroke">26</text></>;
       case "flame": return <path d="M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 C18 4 18 10 12 16 C14 10 8 8 10 2 C4 6 6 10 0 18 Z" fill={c2} />;
       case "stripe": return <><rect x="9" y="-18" width="5" height="36" fill={c2} /><rect x="16" y="-18" width="2" height="36" fill="#fff" opacity=".8" /></>;
       case "target": return <g>{[13, 9, 5].map((r, i) => <circle key={r} cx="11" cy="0" r={r} fill="none" stroke={i % 2 ? "#fff" : c2} strokeWidth="2.2" />)}</g>;
