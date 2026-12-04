@@ -20,6 +20,7 @@ const HEIGHT = 1.7;
 export const STYLE: "q" | "tripo" = "q";
 /** Die Quaternius-Figur hat längere Beine: beim Sitzen tiefer setzen, damit sie nicht über dem Polster schwebt */
 const QUAT_SIT_DROP = 0.13;
+const tune = (k: string, d: number) => (globalThis as unknown as Record<string, number | undefined>)[k] ?? d;
 
 interface Assets {
   kind: "q" | "tripo";
@@ -340,10 +341,11 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
  * Wurfbewegung über eine Wurf-Phase 0..1 (1,2 s, Abwurf bei 0.74). Winkel in Bogenmaß über der Waagerechten (Richtung Board).
  * Zielen → Ausholen (Unterarm Richtung Gesicht, Handgelenk zurück) → flüssig nach vorn beschleunigen → Abwurf → Nachschwingen zum Ziel → zurück zum Zielen.
  */
-function throwPose(phase: number): { upper: number; fore: number; wrist: number } {
-  const AIM = { upper: 0.02, fore: 1.2, wrist: 0.25 }, BACK = { upper: 0.04, fore: 2.05, wrist: 0.7 };
-  const REL = { upper: 0.08, fore: 0.3, wrist: -0.35 }, FOLLOW = { upper: 0.22, fore: -0.05, wrist: -0.75 };
-  const blend = (a: typeof AIM, b: typeof AIM, t: number) => ({ upper: mix(a.upper, b.upper, t), fore: mix(a.fore, b.fore, t), wrist: mix(a.wrist, b.wrist, t) });
+function throwPose(phase: number): { upper: number; fore: number; wrist: number; hand: number; palm: number } {
+  // hand = Richtung der Finger über der Waagerechten (Handgelenk): beim Ausholen nach hinten geklappt, beim Nachschwingen nach unten
+  const AIM = { upper: 0.02, fore: 1.2, wrist: 0.25, hand: 0.35, palm: 0.6 }, BACK = { upper: 0.04, fore: 2.05, wrist: 0.7, hand: 1.65, palm: 0.6 };
+  const REL = { upper: 0.08, fore: 0.3, wrist: -0.35, hand: 0.05, palm: 0.9 }, FOLLOW = { upper: 0.22, fore: -0.05, wrist: -0.75, hand: -0.45, palm: 1.8 };
+  const blend = (a: typeof AIM, b: typeof AIM, t: number) => ({ upper: mix(a.upper, b.upper, t), fore: mix(a.fore, b.fore, t), wrist: mix(a.wrist, b.wrist, t), hand: mix(a.hand, b.hand, t), palm: mix(a.palm, b.palm, t) });
   if (phase < 0.42) { const p = blend(AIM, AIM, 0); p.fore += Math.sin(phase * 30) * 0.015; return p; } // ruhig zielen, minimales Nachjustieren
   if (phase < 0.6) return blend(AIM, BACK, ease((phase - 0.42) / 0.18)); // kontrolliert zurückziehen
   if (phase < 0.74) { const t = (phase - 0.6) / 0.14; return blend(BACK, REL, t * t); } // beschleunigen bis zum Loslassen
@@ -473,15 +475,28 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
 
   if (assets.kind === "q") {
     dressQuat(model, look, name, track);
-    // Finger leicht krümmen (Wurfhand fester, wie beim Griff), Daumen bleibt
+    // Finger krümmen: Wurfhand im Dartgriff (Zeige- und Mittelfinger oben auf dem Barrel, Ring- und kleiner Finger eingerollt,
+    // Daumen von unten dagegen), die andere Hand locker
     root.updateMatrixWorld(true);
-    const zW = new THREE.Vector3(0, 0, 1), qw = new THREE.Quaternion();
-    for (const side of ["Left", "Right"]) for (const f of ["Index", "Middle", "Ring", "Pinky"]) for (let i = 1; i <= 3; i++) {
-      const b = bones.get(`${side}Hand${f}${i}`); if (!b) continue;
-      const grip = side === S ? (f === "Index" ? 0.55 : 0.95) : 0.45;
-      const axis = zW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
-      b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, (side === "Left" ? -1 : 1) * grip));
-      b.updateMatrixWorld(true);
+    const qw = new THREE.Quaternion();
+    const rotW = (b: THREE.Bone, axisW: THREE.Vector3, a: number) => {
+      const axis = axisW.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
+      b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, a)); b.updateMatrixWorld(true);
+    };
+    const GRIP: Record<string, number[]> = { Index: [0.55, 0.7, 0.35], Middle: [0.65, 0.75, 0.4], Ring: [1.2, 1.2, 0.8], Pinky: [1.3, 1.2, 0.8] };
+    for (const side of ["Left", "Right"]) {
+      const sg = side === "Left" ? -1 : 1, throwing = side === S;
+      for (const f of ["Index", "Middle", "Ring", "Pinky"]) for (let i = 1; i <= 3; i++) {
+        const b = bones.get(`${side}Hand${f}${i}`); if (!b) continue;
+        rotW(b, new THREE.Vector3(0, 0, 1), sg * (throwing ? GRIP[f][i - 1] : 0.45));
+      }
+      if (throwing) {
+        // Daumen unter die Finger drehen
+        const t1 = bones.get(`${side}HandThumb1`), t2 = bones.get(`${side}HandThumb2`), t3 = bones.get(`${side}HandThumb3`);
+        if (t1) { rotW(t1, new THREE.Vector3(0, 1, 0), sg * 0.55); rotW(t1, new THREE.Vector3(1, 0, 0), 0.35); }
+        if (t2) rotW(t2, new THREE.Vector3(0, 1, 0), sg * 0.3);
+        if (t3) rotW(t3, new THREE.Vector3(0, 1, 0), sg * 0.25);
+      }
     }
   }
   const armOut = assets.kind === "q" ? 0 : (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
@@ -499,10 +514,17 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     bn.parent!.getWorldQuaternion(qp); bn.quaternion.copy(qp.invert().multiply(qa)); bn.updateMatrixWorld(true);
   };
 
+  let frozen: [THREE.Bone, THREE.Quaternion, THREE.Vector3][] | null = null;
   const update = (pose: Pose3D, phase: number, _time: number, holding: boolean, dt: number) => {
     void _time;
     play(CLIP[pose]);
+    // Beim Wurf bleibt der Körper ruhig: die Steh-Animation (Atmen, Wippen) wird angehalten
     mixer.update(dt);
+    if (pose === "throw") {
+      // ruhige Grundhaltung beim ersten Wurfbild merken und danach festhalten (kein Atmen und Wippen beim Wurf)
+      if (!frozen) { frozen = []; model.traverse((o) => { if ((o as THREE.Bone).isBone) frozen!.push([o as THREE.Bone, o.quaternion.clone(), o.position.clone()]); }); }
+      else for (const [b, q, p] of frozen) { b.quaternion.copy(q); b.position.copy(p); }
+    } else frozen = null;
     model.position.y = assets.lift - (pose === "throw" ? 0.025 : 0) - (assets.kind === "q" && (pose === "sit" || pose === "desk") ? QUAT_SIT_DROP : 0);
     dartHolder.visible = holding && pose !== "drink"; cup.visible = pose === "drink";
     root.updateMatrixWorld(true);
@@ -524,19 +546,69 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       // Nur der Wurfarm arbeitet: Oberarm zeigt ruhig nach vorn (Ellenbogen auf fast gleicher Höhe),
       // der Unterarm schwingt um den Ellenbogen, das Handgelenk klappt beim Abwurf mit durch
       setWorldDir(armT, new THREE.Vector3(-sx * 0.12, Math.sin(w.upper), Math.cos(w.upper)).normalize());
-      setWorldDir(foreT, new THREE.Vector3(-sx * 0.04, Math.sin(w.fore), Math.cos(w.fore)).normalize());
-      side.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(qb));
-      turn(handR, -sx * w.wrist, side);
+      const foreDir = new THREE.Vector3(-sx * 0.04, Math.sin(w.fore), Math.cos(w.fore)).normalize();
+      setWorldDir(foreT, foreDir);
+      if (assets.kind === "q") {
+        // Unterarm eindrehen: Handfläche zeigt zum Kopf statt zum Board; Handgelenk klappt um die Vorwärtsachse
+        turn(foreT, -sx * tune("__roll", 0), foreDir.clone().applyQuaternion(root.getWorldQuaternion(qb)));
+        setHandWorld(w.hand, w.palm);
+      } else {
+        side.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(qb));
+        turn(handR, -sx * w.wrist, side);
+      }
       // Dart zeigt zum Board, beim Ausholen leicht nach oben
       const tilt = Math.min(0.45, Math.max(0, 0.05 + (w.fore - 0.3) * 0.17));
       dirD.set(0, Math.sin(tilt), Math.cos(tilt)).applyQuaternion(root.getWorldQuaternion(qb));
       root.updateMatrixWorld(true);
       qd.setFromUnitVectors(Y_AXIS, dirD); dartHolder.getWorldQuaternion(qp);
       dart.quaternion.copy(qp.invert().multiply(qd));
+    } else if (assets.kind === "q") {
+      // Dart liegt waagerecht nach vorn
+      dirD.set(0, 0.05, 1).normalize().applyQuaternion(root.getWorldQuaternion(qb));
+      root.updateMatrixWorld(true);
+      qd.setFromUnitVectors(Y_AXIS, dirD); dartHolder.getWorldQuaternion(qp);
+      dart.quaternion.copy(qp.invert().multiply(qd));
     } else {
       dart.rotation.set(0, 0, -sx * Math.PI / 2);
     }
+    if (assets.kind === "q" && dartHolder.visible) placeDart();
   };
+
+  /** Wurfhand direkt ausrichten: Finger zeigen nach vorn (Höhe = elev), Handfläche zum Kopf und leicht nach unten */
+  const midF = bones.get(`${S}HandMiddle1`), restHandQ = new THREE.Quaternion(), restA = new THREE.Vector3(), restP = new THREE.Vector3(0, -1, 0);
+  if (midF) {
+    root.updateMatrixWorld(true);
+    handR.getWorldQuaternion(restHandQ);
+    const rq = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    restA.copy(midF.getWorldPosition(new THREE.Vector3()).sub(handR.getWorldPosition(new THREE.Vector3()))).applyQuaternion(rq).normalize();
+    restHandQ.premultiply(rq); // Ruhelage im Figurenraum
+    restP.addScaledVector(restA, -restP.dot(restA)).normalize();
+  }
+  const basis = (a: THREE.Vector3, p: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, p, a.clone().cross(p)));
+  function setHandWorld(elev: number, palmDown: number) {
+    if (!midF) return;
+    const inward = -sx;
+    const F = new THREE.Vector3(inward * 0.12, Math.sin(elev), Math.cos(elev)).normalize();
+    const N = new THREE.Vector3(inward, -palmDown, 0); N.addScaledVector(F, -N.dot(F)).normalize();
+    const R = basis(F, N).multiply(basis(restA, restP).invert());
+    const want = R.multiply(restHandQ).premultiply(root.getWorldQuaternion(qb)); // Welt
+    root.updateMatrixWorld(true);
+    handR.parent!.getWorldQuaternion(qp); handR.quaternion.copy(qp.invert().multiply(want)); handR.updateMatrixWorld(true);
+  }
+
+  /** Dart zwischen Daumenspitze und Zeigefinger setzen (Barrel-Mitte im Griff) */
+  const thumb2 = bones.get(`${S}HandThumb2`), thumb3 = bones.get(`${S}HandThumb3`), index2 = bones.get(`${S}HandIndex3`), middle2 = bones.get(`${S}HandMiddle3`);
+  const gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), dTip = new THREE.Vector3();
+  function placeDart() {
+    if (!thumb2 || !thumb3 || !index2 || !middle2) return;
+    root.updateMatrixWorld(true);
+    thumb3.getWorldPosition(gA); thumb2.getWorldPosition(gB); gA.addScaledVector(gA.clone().sub(gB), 0.8); // Daumenspitze
+    index2.getWorldPosition(gB); middle2.getWorldPosition(gC); gB.lerp(gC, 0.5);
+    const grip = gA.lerp(gB, 0.5);
+    dTip.set(0, 1, 0).applyQuaternion(dart.getWorldQuaternion(qa));
+    const worldPos = grip.addScaledVector(dTip, -0.1);
+    dart.position.copy(dartHolder.worldToLocal(worldPos));
+  }
 
   /** Dreht einen Knochen auf kürzestem Weg, bis er (zum Kind-Knochen hin) in die Richtung zeigt (Figurenraum); die Eigendrehung bleibt */
   const pa = new THREE.Vector3(), pc = new THREE.Vector3(), qd = new THREE.Quaternion();
