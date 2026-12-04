@@ -109,10 +109,9 @@ export function buildRoom(cfg: RoomCfg): BuiltRoom {
     const n = W > 9 ? 3 : 2;
     for (let i = 0; i < n; i++) {
       const x = (W * (i + 1)) / (n + 1), z = D * 0.62;
-      cyl(0.004, 0.004, 0.7, M("#222"), x, WALL_H - 0.35, z, 6);
-      const shadeM = M("#22222a", { roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide });
-      const s = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 20, 1, true), shadeM); s.position.set(x, WALL_H - 0.78, z); add(s);
-      cyl(0.05, 0.05, 0.04, glow("#ffe2b8", 3), x, WALL_H - 0.86, z, 12);
+      // nur Kabel und warme Birne: ein Lampenschirm sähe von oben wie ein Fleck auf dem Boden aus
+      cyl(0.004, 0.004, 0.5, M("#222"), x, WALL_H - 0.25, z, 6);
+      cyl(0.045, 0.045, 0.09, glow("#ffe2b8", 3.5), x, WALL_H - 0.54, z, 12);
       const l = new THREE.PointLight("#ffd9a8", 1.4, 5, 1.6); l.position.set(x, WALL_H - 0.95, z); add(l);
     }
   } else if (light.lamp === "neon") {
