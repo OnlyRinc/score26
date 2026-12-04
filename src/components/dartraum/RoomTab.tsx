@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useStore, emptyProfile } from "@/lib/store/store";
 import type { Look } from "@/lib/dartraum/catalog";
 import {
-  FURNITURE, FURNITURE_BY_ID, FURNITURE_CATS, LAYOUT_PRESETS, ROOM_STYLES, canPlace, findSpot, normalizeLayout,
+  FURNITURE, FURNITURE_BY_ID, FURNITURE_CATS, LAYOUT_PRESETS, ROOM_STYLES, canPlace, findSpot, normalizeLayout, snap,
   type FurnitureCat, type Placed,
 } from "@/lib/dartraum/furniture";
 import { Card, cx } from "@/components/ui";
@@ -56,7 +56,16 @@ export function RoomTab({ pid, look, name, trophies, medals }: { pid: string; lo
     const tries: Placed[] = selDef.wall
       ? [sel.rot % 2 === 0 ? { ...sel, rot: 1, x: 0, z: Math.max(0.75, sel.x) } : { ...sel, rot: 0, z: 0, x: Math.max(0.75, sel.z) }]
       : [1, 2, 3].map((k) => ({ ...sel, rot: (sel.rot + k) % 4 }));
-    const ok = tries.find((p) => canPlace(p, layout));
+    // Passt die gedrehte Form nicht genau an der Stelle (z. B. an der Wand), ein kleines Stück daneben suchen
+    const near = (p: Placed) => {
+      if (canPlace(p, layout)) return p;
+      if (selDef.wall) return undefined;
+      const opts: Placed[] = [];
+      for (let dx = -1.5; dx <= 1.5; dx += 0.25) for (let dz = -1.5; dz <= 1.5; dz += 0.25) opts.push({ ...p, x: snap(p.x + dx), z: snap(p.z + dz) });
+      opts.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+      return opts.find((o) => canPlace(o, layout));
+    };
+    const ok = tries.map(near).find(Boolean);
     if (!ok) { flash("Gedreht passt es hier nicht hin. Schieb es erst etwas weg."); return; }
     save(layout.map((p) => (p.uid === sel.uid ? ok : p)));
   };
