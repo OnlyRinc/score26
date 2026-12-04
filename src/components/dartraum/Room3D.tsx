@@ -20,7 +20,7 @@ import { fonts } from "./three/textures";
 type Task = { kind: "walk"; to: [number, number] } | { kind: Exclude<Pose3D, "walk">; dur: number; face: number; lift?: number };
 const FACE = { board: Math.PI, east: Math.PI / 2, south: 0, west: -Math.PI / 2 };
 // Wurfplatz: vorderer Fuß soll knapp hinter der Abwurflinie stehen (die Quaternius-Figur macht einen kürzeren Schritt)
-const STAND: [number, number] = [4.08, OCHE_Z + (STYLE === "q" ? 0.34 : 0.32)];
+const STAND: [number, number] = [4.08, OCHE_Z + (STYLE === "q" ? 0.38 : 0.32)];
 /** Test-Version: die Figur spielt im Schnitt diesen 3-Dart-Average (später aus Level und Spielerstatistik) */
 const TEST_AVERAGE = 65;
 /** Board im Raum ist größer als ein echtes: Meter pro Board-Millimeter (Board-Radius 0.36 m = 225 mm) */

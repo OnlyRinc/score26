@@ -15,11 +15,15 @@ import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture
 const BASE = "/models/dartraum/";
 /** Gesamthöhe der Figur in Metern */
 const HEIGHT = 1.7;
+/** Quaternius-Figur: Körpergröße in Metern (ohne Haare) */
+const QUAT_HEIGHT = 1.8;
+/** Anteil der sichtbaren Körpergröße an der Höhe der Datei-Box (gemessen: 1,535 m bei Box 1,70 m) und Abstand der Sohle zum Boden in Metern bei 1,80 m */
+const QUAT_FILE_BODY = 1.535 / 1.7, QUAT_FLOOR = 0.062;
 
 /** Figurenstil: "q" = Quaternius-Paket (CC0) mit echter Kleidung, "tripo" = alte Chibi-Figur */
 export const STYLE: "q" | "tripo" = "q";
 /** Die Quaternius-Figur hat längere Beine: beim Sitzen tiefer setzen, damit sie nicht über dem Polster schwebt */
-const QUAT_SIT_DROP = 0.13;
+const QUAT_SIT_DROP = 0.6;
 const tune = (k: string, d: number) => (globalThis as unknown as Record<string, number | undefined>)[k] ?? d;
 
 interface Assets {
@@ -44,8 +48,9 @@ export function loadPlayerAssets(look?: Pick<Look, "gender">): Promise<Assets> {
     if (STYLE === "q") renameQuatBones(f.scene);
     f.scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(f.scene);
-    const scale = HEIGHT / (box.max.y - box.min.y);
-    const assets: Assets = { kind: STYLE, figur: f.scene, scale, lift: -box.min.y * scale, source: src.scene, clips: new Map(a.animations.map((c) => [c.name, c])), retargeted: new Map() };
+    // Quaternius-Figur: auf eine 1,80 m große Person skalieren (Bull hängt auf 1,73 m); die Datei-Box ist größer als die sichtbare Figur
+    const scale = STYLE === "q" ? QUAT_HEIGHT / QUAT_FILE_BODY / (box.max.y - box.min.y) : HEIGHT / (box.max.y - box.min.y);
+    const assets: Assets = { kind: STYLE, figur: f.scene, scale, lift: -box.min.y * scale - (STYLE === "q" ? QUAT_FLOOR : 0), source: src.scene, clips: new Map(a.animations.map((c) => [c.name, c])), retargeted: new Map() };
     // alle benötigten Bewegungen einmal vorab übertragen, damit es beim Spielen nicht ruckelt
     const t0 = performance.now();
     for (const n of new Set(Object.values(CLIP))) retarget(assets, n);
@@ -530,7 +535,9 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       if (!frozen) { frozen = []; model.traverse((o) => { if ((o as THREE.Bone).isBone) frozen!.push([o as THREE.Bone, o.quaternion.clone(), o.position.clone()]); }); }
       else for (const [b, q, p] of frozen) { b.quaternion.copy(q); b.position.copy(p); }
     } else frozen = null;
-    model.position.y = assets.lift - (pose === "throw" ? 0.025 : 0) - (assets.kind === "q" && (pose === "sit" || pose === "desk") ? QUAT_SIT_DROP : 0);
+    model.position.y = assets.lift - (pose === "throw" && assets.kind !== "q" ? 0.025 : 0) - (assets.kind === "q" && (pose === "sit" || pose === "desk") ? QUAT_SIT_DROP : 0);
+    // größere Figur: im Sitzen etwas weiter nach hinten, damit das Becken auf dem Polster liegt
+    model.position.z = assets.kind === "q" && pose === "sit" ? -tune("__sback", 0.12) : 0;
     dartHolder.visible = holding && pose !== "drink"; cup.visible = pose === "drink";
     root.updateMatrixWorld(true);
     if (armOut && pose !== "throw") {
