@@ -37,11 +37,41 @@ export function renameQuatBones(scene: THREE.Object3D) {
   scene.updateMatrixWorld(true);
 }
 
-/** Welche Teile aus der Datei zu welcher Auswahl gehören */
-const HEADS: Record<"m" | "f", Record<string, string>> = {
-  m: { short: "Suit", buzz: "Suit", fade: "Beach", quiff: "Casual_Hoodie", curly: "Casual_2", slick: "Suit", mohawk: "Punk", long: "Adventurer", longcurly: "Adventurer", bob: "Casual_Hoodie", ponytail: "Adventurer", bun: "Suit", bald: "Suit" },
-  f: { short: "SciFi", buzz: "SciFi", fade: "SciFi", quiff: "Punk", curly: "Formal", bob: "Casual", long: "Formal", longcurly: "Formal", ponytail: "Soldier", bun: "Suit", mohawk: "Punk", bald: "SciFi" },
+/** Köpfe des Pakets: welche Materialien Gesicht, Haare, Bart und Hut sind (Namen der Materialien in der Datei) */
+type HeadDef = { face?: string[]; brows?: string[]; hair?: string[]; beard?: string[]; hat?: string[]; split?: boolean };
+const HEAD_PARTS: Record<"m" | "f", Record<string, HeadDef>> = {
+  m: {
+    Casual_2: { face: ["Skin", "Skin_Darker", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
+    Casual_Hoodie: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
+    Suit: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
+    Beach: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
+    Punk: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Red"], beard: ["Red_Dark"] },
+    Adventurer: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"], split: true },
+    King: { hair: ["Hair_White"], hat: ["Gold"], split: true },
+    Farmer: { hat: ["Beige", "Red"] },
+    Worker: { hat: ["Worker_Yellow"], beard: ["Moustache"] },
+  },
+  f: {
+    Casual: { face: ["Skin", "Brown"], brows: ["Hair_Brown"], hair: ["Hair_Blond"] },
+    Punk: { face: ["Skin", "Brown"], brows: ["Hair_Brown"], hair: ["Pink"] },
+    Formal: { face: ["Skin", "Brown"], hair: ["Red"] },
+    Soldier: { face: ["Skin", "Brown"], hair: ["Hair_Brown"] },
+    SciFi: { face: ["Skin", "Brown"], hair: ["Hair_Black", "Blue"] },
+    Adventurer: { face: ["Skin", "Brown"], hair: ["Hair_Brown"] },
+    Witch: { hair: ["Hair_Black"], hat: ["Purple", "Gold"] },
+    Worker: { hat: ["Worker_Yellow"] },
+  },
 };
+/** Auswahl → Kopf, von dem das Teil kommt */
+const HAIR_FROM: Record<"m" | "f", Record<string, string>> = {
+  m: { short: "Casual_2", parted: "Suit", spiky: "Beach", messy: "Casual_Hoodie", long: "Adventurer", slick: "King", mohawk: "Punk", bald: "" },
+  f: { bob: "Casual", longf: "Soldier", curly: "Formal", undercut: "SciFi", tied: "Adventurer", open: "Witch", mohawk: "Punk", bald: "" },
+};
+const BEARD_FROM: Record<string, [string, "beard" | "split"]> = { full: ["Adventurer", "split"], goatee: ["Punk", "beard"], mustache: ["Worker", "beard"] };
+const HAT_FROM: Record<"m" | "f", Record<string, string>> = { m: { cowboy: "Farmer", helmet: "Worker", crown: "King" }, f: { helmet: "Worker", witch: "Witch" } };
+/** Gesicht: vom Haar-Kopf, sonst vom Standardkopf */
+const FACE_DEFAULT = { m: "Suit", f: "Casual" };
+
 const BODY = { m: "Casual_2", f: "Casual" };
 const LEGS: Record<"m" | "f", Record<string, string>> = {
   m: { black: "Suit", jeans: "Casual_2", darkjeans: "Casual_2", grey: "Suit", beige: "Suit" },
@@ -70,16 +100,44 @@ function wrapUVs(g: THREE.BufferGeometry, cz: number, y0: number, y1: number) {
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
-export function dressQuat(model: THREE.Object3D, look: Look, name: string, track: <T extends { dispose: () => void }>(x: T) => T) {
+/** Dreiecke einer Geometrie auswählen (Positionen im Bindungsraum des Skeletts) */
+function subset(g: THREE.BufferGeometry, bind: THREE.Matrix4, keep: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => boolean) {
+  const src = g.index ? g.toNonIndexed() : g;
+  const p = src.attributes.position, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  const tris: number[] = [];
+  for (let t = 0; t < p.count; t += 3) {
+    A.fromBufferAttribute(p, t).applyMatrix4(bind); B.fromBufferAttribute(p, t + 1).applyMatrix4(bind); C.fromBufferAttribute(p, t + 2).applyMatrix4(bind);
+    if (keep(A, B, C)) tris.push(t);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(src.attributes)) {
+    const a = attr as THREE.BufferAttribute, n = a.itemSize, arr = new (a.array.constructor as Float32ArrayConstructor)(tris.length * 3 * n);
+    tris.forEach((t, i) => { for (let k = 0; k < 3 * n; k++) arr[i * 3 * n + k] = a.array[t * n + k]; });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, n, a.normalized));
+  }
+  if (src !== g) src.dispose();
+  return out;
+}
+/** Box eines Teils im Bindungsraum */
+function bindBox(m: THREE.SkinnedMesh) {
+  const b = new THREE.Box3(), v = new THREE.Vector3(), p = m.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix));
+  return b;
+}
+
+/** Kopfdaten für Brillen und eigene Mützen: Augenhöhe, Gesichtsfront, Kopfgröße (Bindungsraum) und der Kopfknochen */
+export interface QuatHead { eye: THREE.Vector3; eyeHalf: number; front: number; top: number; center: THREE.Vector3; size: THREE.Vector3; bone: THREE.Bone; boneInv: THREE.Matrix4 }
+
+export function dressQuat(model: THREE.Object3D, look: Look, name: string, track: <T extends { dispose: () => void }>(x: T) => T): QuatHead | null {
   const g = look.gender === "f" ? "f" : "m";
-  const head = HEADS[g][look.hair] ?? HEADS[g].short;
-  const want = new Set([`Body_${BODY[g]}`, `Legs_${LEGS[g][look.pants] ?? BODY[g]}`, `Feet_${FEET[g][look.shoes] ?? BODY[g]}`, `Head_${head}`]);
+  const want = new Set([`Body_${BODY[g]}`, `Legs_${LEGS[g][look.pants] ?? BODY[g]}`, `Feet_${FEET[g][look.shoes] ?? BODY[g]}`]);
   const skin = new THREE.Color(SKIN_TONES[look.skin] ?? SKIN_TONES[1]);
   const hair = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1]);
   const pants = PANTS.find((x) => x.id === look.pants) ?? PANTS[0];
   const shoe = SHOES.find((x) => x.id === look.shoes) ?? SHOES[0];
   const objs: THREE.Object3D[] = [];
-  model.traverse((o) => { if (/^(Body|Legs|Feet|Head)_/.test(o.name)) objs.push(o); });
+  const top = (o: THREE.Object3D) => /^(Body|Legs|Feet|Head)_/.test(o.name) && !/^(Body|Legs|Feet|Head)_/.test(o.parent?.name ?? "");
+  model.traverse((o) => { if (top(o)) objs.push(o); });
   for (const o of objs) {
     o.visible = want.has(o.name);
     if (!o.visible) continue;
@@ -90,7 +148,6 @@ export function dressQuat(model: THREE.Object3D, look: Look, name: string, track
       const mat = track(src.clone()); m.material = mat;
       mat.flatShading = false; mat.roughness = 0.8; mat.metalness = 0;
       if (/^Skin/.test(n)) mat.color.copy(skin).multiplyScalar(n === "Skin" ? 1 : 0.85);
-      else if (/^Hair|Eyebrows/.test(n) && look.hair !== "bald") mat.color.copy(hair).multiplyScalar(n === "Eyebrows" ? 0.7 : 1);
       else if (part === "Legs" && !/Skin|Belt|Black/.test(n)) mat.color.set(pants.color);
       else if (part === "Feet" && !/Skin/.test(n)) mat.color.set(lum(src.color) > 0.5 ? shoe.sole : shoe.upper);
       else if (part === "Body" && !/Skin/.test(n)) {
@@ -104,6 +161,95 @@ export function dressQuat(model: THREE.Object3D, look: Look, name: string, track
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
     });
   }
-  // Glatze: Kopf ohne Haare
-  if (look.hair === "bald") model.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && /^Hair/.test((m.material as THREE.Material).name)) m.visible = false; });
+  return buildHead(model, look, g, skin, hair, track);
+}
+
+/** Kopf zusammensetzen: Gesicht, Frisur, Bart und Hut können von verschiedenen Köpfen des Pakets kommen */
+function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.Color, hair: THREE.Color, track: <T extends { dispose: () => void }>(x: T) => T): QuatHead | null {
+  // Teile je Kopf und Material sammeln
+  const heads = new Map<string, { group: THREE.Object3D; parts: Map<string, THREE.SkinnedMesh> }>();
+  model.traverse((o) => {
+    if (/^Head_/.test(o.name) && !/^Head_/.test(o.parent?.name ?? "")) heads.set(o.name.slice(5), { group: o, parts: new Map() });
+  });
+  for (const [, h] of heads) {
+    h.group.visible = false;
+    h.group.traverse((c) => { const m = c as THREE.SkinnedMesh; if (m.isMesh) { h.parts.set((m.material as THREE.Material).name, m); m.visible = false; } });
+    // Kopf mit nur einem Material: die Gruppe ist selbst das Netz
+    if ((h.group as THREE.SkinnedMesh).isMesh) { const m = h.group as THREE.SkinnedMesh; h.parts.set((m.material as THREE.Material).name, m); }
+  }
+  const P = HEAD_PARTS[g];
+  const hairHead = HAIR_FROM[g][look.hair] ?? "";
+  const faceHead = hairHead && P[hairHead]?.face && heads.has(hairHead) ? hairHead : FACE_DEFAULT[g];
+  const show = (head: string, mats: string[] | undefined, color?: THREE.Color, k = 1) => {
+    const h = heads.get(head); if (!h || !mats) return [] as THREE.SkinnedMesh[];
+    h.group.visible = true;
+    const out: THREE.SkinnedMesh[] = [];
+    for (const n of mats) {
+      const m = h.parts.get(n); if (!m) continue;
+      m.visible = true; for (let q = m.parent; q && q !== h.group.parent; q = q.parent) q.visible = true;
+      const mat = track((m.material as THREE.MeshStandardMaterial).clone()); m.material = mat;
+      mat.flatShading = false; mat.roughness = 0.8; mat.metalness = 0;
+      if (color) mat.color.copy(color).multiplyScalar(k);
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      out.push(m);
+    }
+    return out;
+  };
+  // Gesicht
+  const face = show(faceHead, P[faceHead]?.face);
+  for (const m of face) { const n = (m.material as THREE.Material).name; if (/^Skin/.test(n)) (m.material as THREE.MeshStandardMaterial).color.copy(skin).multiplyScalar(n === "Skin" ? 1 : 0.85); }
+  show(faceHead, P[faceHead]?.brows, hair, 0.7);
+  const skinMesh = face.find((m) => (m.material as THREE.Material).name === "Skin");
+  const eyeMesh = face.find((m) => /^(Eye|Brown)$/.test((m.material as THREE.Material).name));
+  if (!skinMesh) return null;
+  const sb = bindBox(skinMesh), eb = eyeMesh ? bindBox(eyeMesh) : null;
+  const center = sb.getCenter(new THREE.Vector3()), size = sb.getSize(new THREE.Vector3());
+  const eye = eb ? eb.getCenter(new THREE.Vector3()) : center.clone().setY(center.y + size.y * 0.1);
+  // vorne = Richtung der Augen vom Kopfmittelpunkt aus (z im Bindungsraum)
+  const fwd = Math.sign(eye.z - center.z) || 1;
+  const isBeard = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    const y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+    return y < eye.y - size.y * 0.07 && (z - center.z) * fwd > -size.z * 0.05;
+  };
+  // Hutkante: alles an Haaren darüber wird ausgeblendet, damit nichts durch den Hut sticht
+  let hatBottom = Infinity;
+  const hatHead = HAT_FROM[g][look.hat];
+  if (hatHead) {
+    const hat = show(hatHead, P[hatHead]?.hat);
+    for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m).min.y);
+    // Krone sitzt auf dem Kopf: Haare darunter bleiben
+    if (look.hat === "crown") hatBottom = Infinity;
+  } else if (look.hat === "cap" || look.hat === "capback" || look.hat === "beanie") hatBottom = eye.y + (sb.max.y - eye.y) * 0.2;
+  // Frisur
+  if (look.hair !== "bald" && hairHead) {
+    for (const m of show(hairHead, P[hairHead]?.hair, hair)) {
+      const split = P[hairHead]?.split, cut = hatBottom < Infinity;
+      if (split || cut) {
+        const geo = subset(m.geometry, m.bindMatrix, (a, b, c) => !(split && isBeard(a, b, c)) && !(cut && Math.max(a.y, b.y, c.y) > hatBottom));
+        m.geometry = track(geo);
+      }
+    }
+  }
+  // Bart
+  const bf = g === "m" ? BEARD_FROM[look.beard] : undefined;
+  if (bf) {
+    const [bh, kind] = bf;
+    if (kind === "beard") show(bh, P[bh]?.beard, hair, 0.9);
+    else {
+      // aus der Frisur des Kopfes herausgeschnitten (nur der Teil unter den Augen vorne); läuft parallel zur Frisur, daher eigenes Netz
+      const src = heads.get(bh)?.parts.get(P[bh]?.hair?.[0] ?? "");
+      if (src) {
+        const m = src.clone() as THREE.SkinnedMesh; m.geometry = track(subset(src.geometry, src.bindMatrix, isBeard));
+        m.bind(src.skeleton, src.bindMatrix);
+        const mat = track((src.material as THREE.MeshStandardMaterial).clone()); mat.color.copy(hair).multiplyScalar(0.9); mat.roughness = 0.85; m.material = mat;
+        m.visible = true; m.castShadow = true; m.frustumCulled = false; m.name = "Beard";
+        (heads.get(faceHead)?.group ?? src.parent!).parent!.add(m);
+      }
+    }
+  }
+  // Kopfknochen für Brillen und eigene Mützen
+  const bi = skinMesh.skeleton.bones.findIndex((b) => b.name === "Head");
+  if (bi < 0) return null;
+  return { eye, eyeHalf: eb ? (eb.max.x - eb.min.x) / 2 : size.x * 0.2, front: fwd > 0 ? sb.max.z : sb.min.z, top: sb.max.y, center, size,
+    bone: skinMesh.skeleton.bones[bi], boneInv: skinMesh.skeleton.boneInverses[bi].clone() };
 }

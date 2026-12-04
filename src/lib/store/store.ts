@@ -212,7 +212,7 @@ export const useStore = create<AppState>()(
       setLook(pid, patch) {
         set((s) => {
           const pr = s.dartraum[pid] ?? emptyProfile();
-          return { dartraum: { ...s.dartraum, [pid]: { ...pr, look: { ...normalizeLook(pr.look), ...patch } } } };
+          return { dartraum: { ...s.dartraum, [pid]: { ...pr, look: normalizeLook({ ...normalizeLook(pr.look), ...patch }) } } };
         });
       },
       buyItem(pid, itemId, price) {

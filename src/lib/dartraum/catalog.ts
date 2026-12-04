@@ -74,25 +74,35 @@ export const GENDERS = [{ id: "m", name: "Mann" }, { id: "f", name: "Frau" }] as
 export const BUILDS = [
   { id: "slim", name: "Schlank" }, { id: "normal", name: "Normal" }, { id: "athletic", name: "Muskulös" }, { id: "heavy", name: "Kräftig" },
 ] as const;
-// Frisuren und Bart sind fertige 3D-Modelle (Quaternius, CC0), siehe public/models/dartraum/hair.glb
-export const HAIR_STYLES = [
-  { id: "short", name: "Kurz" }, { id: "buzz", name: "Buzzcut" }, { id: "fade", name: "Fade" }, { id: "quiff", name: "Tolle" },
-  { id: "curly", name: "Locken" }, { id: "bob", name: "Bob" }, { id: "long", name: "Lang" }, { id: "longcurly", name: "Lange Locken" }, { id: "ponytail", name: "Pferdeschwanz" },
-  { id: "bun", name: "Dutt" }, { id: "bald", name: "Glatze" },
-] as const;
-export const BEARDS = [
-  { id: "none", name: "Ohne" }, { id: "full", name: "Vollbart" }, { id: "mustache", name: "Schnurrbart" },
-] as const;
-/** Frühere Frisuren/Bärte auf die neuen fertigen Modelle umstellen */
-const OLD_HAIR: Record<string, string> = { slick: "short", mohawk: "fade", side: "short" };
-const OLD_BEARD: Record<string, string> = { stubble: "none", mustache: "mustache", goatee: "full", chin: "full" };
-export const GLASSES = [
+// Frisuren, Bärte und ein Teil der Kopfbedeckungen stammen aus Quaternius "Ultimate Modular Men/Women" (CC0).
+// g: für wen es angeboten wird (m = Mann, f = Frau, leer = beide)
+export const HAIR_STYLES: readonly { id: string; name: string; g?: "m" | "f" }[] = [
+  { id: "short", name: "Kurz", g: "m" }, { id: "parted", name: "Seitenscheitel", g: "m" }, { id: "spiky", name: "Strubbelig", g: "m" },
+  { id: "messy", name: "Wuschelig", g: "m" }, { id: "long", name: "Lang", g: "m" }, { id: "slick", name: "Zurückgekämmt", g: "m" },
+  { id: "bob", name: "Bob", g: "f" }, { id: "longf", name: "Lang", g: "f" }, { id: "curly", name: "Locken", g: "f" },
+  { id: "undercut", name: "Undercut", g: "f" }, { id: "tied", name: "Zusammengebunden", g: "f" }, { id: "open", name: "Lang offen", g: "f" },
+  { id: "mohawk", name: "Irokese" }, { id: "bald", name: "Glatze" },
+];
+export const BEARDS: readonly { id: string; name: string; g?: "m" | "f" }[] = [
+  { id: "none", name: "Ohne" }, { id: "full", name: "Vollbart", g: "m" }, { id: "goatee", name: "Kinnbart", g: "m" }, { id: "mustache", name: "Schnurrbart", g: "m" },
+];
+/** Frühere Frisuren/Bärte auf die aktuellen umstellen (je Mann/Frau) */
+const OLD_HAIR: Record<"m" | "f", Record<string, string>> = {
+  m: { buzz: "short", fade: "spiky", quiff: "messy", curly: "messy", bob: "parted", longcurly: "long", ponytail: "long", bun: "slick", side: "parted", longf: "long", open: "long", tied: "long", undercut: "spiky" },
+  f: { short: "bob", buzz: "undercut", fade: "undercut", quiff: "bob", long: "longf", longcurly: "curly", ponytail: "tied", bun: "tied", parted: "bob", spiky: "undercut", messy: "curly", slick: "tied" },
+};
+const OLD_BEARD: Record<string, string> = { stubble: "none", chin: "goatee" };
+export const GLASSES: readonly { id: string; name: string }[] = [
   { id: "none", name: "Ohne" }, { id: "round", name: "Rund" }, { id: "square", name: "Eckig" }, { id: "sun", name: "Sonnenbrille" }, { id: "neon", name: "Neon-Shades" },
-] as const;
-export const HATS = [
-  { id: "none", name: "Ohne", price: 0 }, { id: "cap", name: "Cap", price: 120 }, { id: "capback", name: "Cap verkehrt", price: 120 },
-  { id: "beanie", name: "Mütze", price: 100 }, { id: "headband", name: "Stirnband", price: 80 }, { id: "crown", name: "Krone", price: 1000 },
-] as const;
+];
+export const HATS: readonly { id: string; name: string; price: number; color?: boolean; g?: "m" | "f" }[] = [
+  { id: "none", name: "Ohne", price: 0 }, { id: "cap", name: "Cap", price: 120, color: true }, { id: "capback", name: "Cap verkehrt", price: 120, color: true },
+  { id: "beanie", name: "Mütze", price: 100, color: true }, { id: "headband", name: "Stirnband", price: 80, color: true },
+  { id: "cowboy", name: "Cowboyhut", price: 300, g: "m" }, { id: "helmet", name: "Bauhelm", price: 150 }, { id: "witch", name: "Hexenhut", price: 400, g: "f" },
+  { id: "crown", name: "Krone", price: 1000, g: "m" },
+];
+/** Liste für Mann oder Frau */
+export const forGender = <T extends { g?: "m" | "f" }>(list: readonly T[], g: string) => list.filter((x) => !x.g || x.g === g);
 
 // ---------------- Darts ----------------
 export type BarrelShape = "straight" | "torpedo" | "bomb" | "teardrop" | "scallop";
@@ -178,17 +188,20 @@ export function normalizeLook(l: Partial<Look> | undefined | null): Look {
   const darts = typeof src.darts === "object" && src.darts ? { ...DEFAULT_LOOK.darts, ...src.darts } : DEFAULT_LOOK.darts;
   const pick = <T extends string>(v: unknown, list: readonly { id: string }[], fallback: T) =>
     (typeof v === "string" && list.some((x) => x.id === v) ? v : fallback) as T;
+  const gender = pick(src.gender, GENDERS, DEFAULT_LOOK.gender) as "m" | "f";
+  const pickFor = (v: unknown, list: readonly { id: string; g?: "m" | "f" }[], g: "m" | "f", fallback: string) =>
+    typeof v === "string" && forGender(list, g).some((x) => x.id === v) ? v : fallback;
   return {
     ...DEFAULT_LOOK,
     build: pick(src.build, BUILDS, DEFAULT_LOOK.build),
-    gender: pick(src.gender, GENDERS, DEFAULT_LOOK.gender),
+    gender,
     hand: pick(src.hand, HANDS, DEFAULT_LOOK.hand),
     skin: typeof src.skin === "number" ? Math.min(src.skin, SKIN_TONES.length - 1) : DEFAULT_LOOK.skin,
     hairColor: typeof src.hairColor === "number" ? Math.min(src.hairColor, HAIR_COLORS.length - 1) : DEFAULT_LOOK.hairColor,
-    hair: pick(OLD_HAIR[src.hair as string] ?? src.hair, HAIR_STYLES, DEFAULT_LOOK.hair),
-    beard: pick(OLD_BEARD[src.beard as string] ?? src.beard, BEARDS, DEFAULT_LOOK.beard),
+    hair: pickFor(OLD_HAIR[gender][src.hair as string] ?? src.hair, HAIR_STYLES, gender, gender === "f" ? "bob" : "short"),
+    beard: pickFor(OLD_BEARD[src.beard as string] ?? src.beard, BEARDS, gender, "none"),
     glasses: pick(src.glasses, GLASSES, DEFAULT_LOOK.glasses),
-    hat: pick(src.hat, HATS, DEFAULT_LOOK.hat),
+    hat: pickFor(src.hat, HATS, gender, "none"),
     hatColor: typeof src.hatColor === "string" ? src.hatColor : DEFAULT_LOOK.hatColor,
     pants: pick(src.pants, PANTS, DEFAULT_LOOK.pants),
     shoes: pick(src.shoes, SHOES, DEFAULT_LOOK.shoes),

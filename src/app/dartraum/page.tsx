@@ -8,9 +8,9 @@ import { ACHIEVEMENTS, computeEarnings, unlockedAchievements } from "@/lib/dartr
 import {
   BARRELS, BARREL_FINISH, BEARDS, BUILDS, GENDERS, HANDS, FLIGHT_DESIGNS, FLIGHT_SHAPES, GLASSES, GRIPS, HAIR_COLORS, HAIR_STYLES, HATS,
   JERSEY_COLORS, JERSEY_DESIGNS, PANTS, SANDBOX, SHAFT_LENGTHS, SHOES, SKIN_TONES,
-  normalizeLook, type DartSetup, type Jersey, type Look,
+  forGender, normalizeLook, type DartSetup, type Jersey, type Look,
 } from "@/lib/dartraum/catalog";
-import { Figure, FigureCard } from "@/components/dartraum/Figure";
+const Snap3D = dynamic(() => import("@/components/dartraum/Snap3D").then((m) => m.Snap3D), { ssr: false, loading: () => <div className="aspect-square w-full" /> });
 import { DartImage } from "@/components/dartraum/Dart";
 import { RoomTab } from "@/components/dartraum/RoomTab";
 import { ROOM_STYLES } from "@/lib/dartraum/furniture";
@@ -77,7 +77,7 @@ function PlayerPick() {
         <div className="stagger grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {list.map((p) => (
             <Link key={p.id} href={`/dartraum/?p=${p.id}`} className="tile rounded-3xl border border-line bg-gradient-to-b from-pink-dark/25 to-surface p-3 text-center">
-              <FigureCard look={normalizeLook(dartraum[p.id]?.look)} name={displayName(p)} uid={`pp${p.id}`} size={160} className="mx-auto h-auto w-2/3" />
+              <Snap3D look={normalizeLook(dartraum[p.id]?.look)} name={displayName(p)} view="body" alt={displayName(p)} className="mx-auto aspect-square h-auto w-full" />
               <div className="mt-2 truncate font-display text-2xl uppercase">{displayName(p)}</div>
               <div className="text-xs uppercase tracking-widest text-muted">{(ROOM_STYLES[dartraum[p.id]?.room ?? 0] ?? ROOM_STYLES[0]).name}</div>
             </Link>
@@ -201,12 +201,8 @@ function Chips<T extends string>({ items, value, onPick, render }: { items: read
 }
 
 /** Nur der Kopf einer Figur (für Frisur, Bart, Brille, Kopf) */
-function HeadCard({ look, uid }: { look: Look; uid: string }) {
-  return (
-    <svg viewBox="-19 -122 38 46" className="mx-auto h-20 w-20" role="img" aria-label="Kopf">
-      <Figure look={look} uid={uid} holdDart={false} />
-    </svg>
-  );
+function HeadCard({ look }: { look: Look; uid?: string }) {
+  return <Snap3D look={look} view="head" alt="Kopf" className="mx-auto aspect-square h-24 w-24" />;
 }
 
 const named = (list: readonly string[], prefix: string) => list.map((hex, i) => ({ hex, name: `${prefix} ${i + 1}` }));
@@ -245,9 +241,7 @@ function Wardrobe({ pid, look, defaultName }: { pid: string; look: Look; default
                   <button key={d.id} onClick={() => setJersey(d.tag === "Club26" ? { design: d.id, primary: "#0e0e12", secondary: "#d63ce0", accent: "#5fe3f0" } : { design: d.id })}
                     className={cx("relative rounded-xl border p-1.5 transition active:scale-95", look.jersey.design === d.id ? "border-pink bg-pink/15" : "border-line bg-surface-2/60")}>
                     {d.tag && <span className="absolute left-1 top-1 z-10 rounded-full bg-pink px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">Club26</span>}
-                    <svg viewBox="-24 -86 48 46" className="h-auto w-full" role="img" aria-label={d.name}>
-                      <Figure look={{ ...look, jersey: { ...look.jersey, design: d.id } }} uid={`jd${d.id}`} holdDart={false} />
-                    </svg>
+                    <Snap3D look={{ ...look, hat: "none", jersey: { ...look.jersey, design: d.id } }} name={name} view="torso" alt={d.name} className="aspect-square h-auto w-full" />
                     <div className="truncate font-display text-sm uppercase">{d.name}</div>
                     {!!d.price && <div className="text-[10px] text-[#f3d77f]/70">später {d.price} C</div>}
                   </button>
@@ -282,11 +276,11 @@ function Wardrobe({ pid, look, defaultName }: { pid: string; look: Look; default
             <Section title="Statur" hint="kostenlos"><Chips items={BUILDS} value={look.build} onPick={(build) => set({ build })} /></Section>
             <Section title="Hautfarbe"><Swatches label="Hautfarbe" colors={named(SKIN_TONES, "Ton")} value={SKIN_TONES[look.skin]} onPick={(hex) => set({ skin: SKIN_TONES.indexOf(hex) })} /></Section>
             <Section title="Haarfarbe"><Swatches label="Haarfarbe" colors={named(HAIR_COLORS, "Farbe")} value={HAIR_COLORS[look.hairColor]} onPick={(hex) => set({ hairColor: HAIR_COLORS.indexOf(hex) })} /></Section>
-            <Section title="Frisur" hint="kostenlos"><Chips items={HAIR_STYLES} value={look.hair} onPick={(hair) => set({ hair })} /></Section>
-            <Section title="Bart" hint="kostenlos"><Chips items={BEARDS} value={look.beard} onPick={(beard) => set({ beard })} /></Section>
+            <Section title="Frisur" hint="kostenlos"><Chips items={forGender(HAIR_STYLES, look.gender)} value={look.hair} onPick={(hair) => set({ hair })} render={(id) => <HeadCard look={{ ...look, hair: id, hat: "none" }} />} /></Section>
+            {look.gender === "m" && <Section title="Bart" hint="kostenlos"><Chips items={forGender(BEARDS, look.gender)} value={look.beard} onPick={(beard) => set({ beard })} render={(id) => <HeadCard look={{ ...look, beard: id }} />} /></Section>}
             <Section title="Brille" hint="kostenlos"><Chips items={GLASSES} value={look.glasses} onPick={(glasses) => set({ glasses })} render={(id) => <HeadCard look={{ ...look, glasses: id }} uid={`g${id}`} />} /></Section>
-            <Section title="Kopfbedeckung"><Chips items={HATS} value={look.hat} onPick={(hat) => set({ hat })} render={(id) => <HeadCard look={{ ...look, hat: id }} uid={`k${id}`} />} /></Section>
-            {look.hat !== "none" && look.hat !== "crown" && (
+            <Section title="Kopfbedeckung"><Chips items={forGender(HATS, look.gender)} value={look.hat} onPick={(hat) => set({ hat })} render={(id) => <HeadCard look={{ ...look, hat: id }} uid={`k${id}`} />} /></Section>
+            {HATS.find((h) => h.id === look.hat)?.color && (
               <Section title="Farbe der Kopfbedeckung"><Swatches label="Mützenfarbe" colors={JERSEY_COLORS} value={look.hatColor} onPick={(hatColor) => set({ hatColor })} /></Section>
             )}
           </div>

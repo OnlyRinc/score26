@@ -9,6 +9,7 @@ import { HAIR_COLORS, PANTS, SHOES, type Look } from "@/lib/dartraum/catalog";
 import { buildForearms, buildJersey, buildPants, buildShoes } from "./clothes";
 import { buildGlasses, buildHat } from "./accessories";
 import { dressQuat, renameQuatBones } from "./quat";
+import { buildQuatGlasses, buildQuatHat } from "./qacc";
 import { buildDart, type Pose3D } from "./character";
 import { BEARD_SHAPES, TEX_LOOK, buildHair, buildShell, headFrame, strandTexture, type HairRig, type HairTex } from "./hairgen";
 
@@ -479,7 +480,8 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   play("Idle_Loop");
 
   if (assets.kind === "q") {
-    dressQuat(model, look, name, track);
+    const qh = dressQuat(model, look, name, track);
+    if (qh) { buildQuatGlasses(qh, look.glasses, track); buildQuatHat(qh, look.hat, look.hatColor, track); }
     // Finger krümmen: Wurfhand im Dartgriff (Zeige- und Mittelfinger oben auf dem Barrel, Ring- und kleiner Finger eingerollt,
     // Daumen von unten dagegen), die andere Hand locker
     root.updateMatrixWorld(true);
