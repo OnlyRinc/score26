@@ -130,7 +130,7 @@ const ARM_OUT: Record<string, number> = { slim: 0, normal: 0, athletic: 0.09, he
 const HEAD_SCALE = 0.85;
 
 /** Verformt den Grundkörper entlang der Knochen (Ruhelage), Kopf etwas kleiner, bei Frau mit Brust, Taille und Hüfte */
-function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
+function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean, headScale = HEAD_SCALE, front = 1) {
   const g = m.geometry.clone(); m.geometry = g;
   const sk = m.skeleton;
   // Positionen sind komprimiert gespeichert (Ganzzahlen): für die Verformung in echte Kommazahlen umwandeln
@@ -152,6 +152,8 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
   const la = pos[bi("LeftArm")], ra = pos[bi("RightArm")], s2 = pos[bi("Spine2")], nk = pos[bi("Neck")], hips = pos[bi("Hips")], s1 = pos[bi("Spine1")];
   const sw = la.distanceTo(ra), cx = (la.x + ra.x) / 2, cz = s2.z, bustY = s2.y - 0.05 * (nk.y - s2.y), bellyY = (hips.y + s1.y) / 2;
   const hp = pos[bi("Head")];
+  // nicht m.bindMatrixInverse: die folgt bei "attached" der aktuellen Weltlage (samt Skalierung der Figur)
+  const bindInv = m.bindMatrix.clone().invert();
   const v = new THREE.Vector3(), o = new THREE.Vector3(), acc = new THREE.Vector3(), pr = new THREE.Vector3(), ab = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) {
     v.fromBufferAttribute(P, i).applyMatrix4(m.bindMatrix); acc.set(0, 0, 0);
@@ -170,9 +172,10 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
     if (wsum) acc.divideScalar(wsum); else acc.copy(v);
     if (b.belly) {
       const tw = ww("Spine") + ww("Spine1") + ww("Hips") + ww("Spine2") * 0.5;
-      if (tw > 0 && acc.z > cz - sw * 0.1) {
+      const zf = (acc.z - cz) * front;
+      if (tw > 0 && zf > -sw * 0.1) {
         const dy = (acc.y - bellyY) / (sw * 0.55), dx = (acc.x - cx) / (sw * 0.6);
-        acc.z += b.belly * sw * Math.exp(-dy * dy - dx * dx) * Math.min(1, tw) * Math.min(1, (acc.z - cz + sw * 0.1) / (sw * 0.2));
+        acc.z += front * b.belly * sw * Math.exp(-dy * dy - dx * dx) * Math.min(1, tw) * Math.min(1, (zf + sw * 0.1) / (sw * 0.2));
       }
     }
     if (fem) {
@@ -187,8 +190,8 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean) {
       const wa = ww("Spine1") + ww("Spine") * 0.6; if (wa > 0) acc.x = cx + (acc.x - cx) * (1 - 0.14 * Math.min(1, wa));
       const sh = ww("Shoulder") + ww("Arm") * 0.3; if (sh > 0) acc.x = cx + (acc.x - cx) * (1 - 0.08 * Math.min(1, sh));
     }
-    if (hw > 0) acc.lerp(o.subVectors(acc, hp).multiplyScalar(HEAD_SCALE).add(hp), Math.min(1, hw));
-    acc.applyMatrix4(m.bindMatrixInverse); P.setXYZ(i, acc.x, acc.y, acc.z);
+    if (hw > 0 && headScale !== 1) acc.lerp(o.subVectors(acc, hp).multiplyScalar(headScale).add(hp), Math.min(1, hw));
+    acc.applyMatrix4(bindInv); P.setXYZ(i, acc.x, acc.y, acc.z);
   }
   P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
   if (origN) {
@@ -482,6 +485,19 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   if (assets.kind === "q") {
     const qh = dressQuat(model, look, name, track);
     if (qh) { buildQuatGlasses(qh, look.glasses, track); buildQuatHat(qh, look.hat, look.hatColor, track); }
+    // Statur: Oberkörper und Beine entlang der Knochen verformen (Kopf bleibt, die Frauenfigur hat ihre Form schon)
+    const shape = BUILD_SHAPE[look.build];
+    if (shape && Object.keys(shape).length) {
+      const parts: THREE.SkinnedMesh[] = [];
+      model.traverse((o) => {
+        const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return;
+        let vis = true, part = false;
+        for (let q: THREE.Object3D | null = m; q && q !== model; q = q.parent) { if (!q.visible) vis = false; if (/^(Body|Legs)_/.test(q.name)) part = true; }
+        if (vis && part) parts.push(m);
+      });
+      const front = qh ? Math.sign(qh.eye.z - qh.center.z) || 1 : 1;
+      for (const m of parts) track(shapeBody(m, shape, false, 1, front));
+    }
     // Finger krümmen: Wurfhand im Dartgriff (Zeige- und Mittelfinger oben auf dem Barrel, Ring- und kleiner Finger eingerollt,
     // Daumen von unten dagegen), die andere Hand locker
     root.updateMatrixWorld(true);

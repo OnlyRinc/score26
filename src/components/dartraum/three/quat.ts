@@ -45,7 +45,8 @@ const HEAD_PARTS: Record<"m" | "f", Record<string, HeadDef>> = {
     Casual_Hoodie: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
     Suit: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
     Beach: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"] },
-    Punk: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Red"], beard: ["Red_Dark"] },
+    // Kinnbart steckt beim Punk-Kopf im Haarmaterial: wird wie beim Vollbart herausgeschnitten
+    Punk: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Red", "Red_Dark"], split: true },
     Adventurer: { face: ["Skin", "Eye"], brows: ["Eyebrows"], hair: ["Hair"], split: true },
     King: { hair: ["Hair_White"], hat: ["Gold"], split: true },
     Farmer: { hat: ["Beige", "Red"] },
@@ -72,7 +73,7 @@ const HAIR_FROM: Record<"m" | "f", Record<string, string>> = {
   m: { short: "Casual_2", parted: "Suit", spiky: "Beach", messy: "Casual_Hoodie", long: "Adventurer", slick: "King", mohawk: "Punk", bald: "" },
   f: { bob: "Casual", longf: "Soldier", curly: "Formal", undercut: "SciFi", tied: "Adventurer", open: "Witch", mohawk: "Punk", bald: "" },
 };
-const BEARD_FROM: Record<string, [string, "beard" | "split"]> = { full: ["Adventurer", "split"], goatee: ["Punk", "beard"], mustache: ["Worker", "beard"] };
+const BEARD_FROM: Record<string, [string, "beard" | "split"]> = { full: ["Adventurer", "split"], goatee: ["Punk", "split"], mustache: ["Worker", "beard"] };
 const HAT_FROM: Record<"m" | "f", Record<string, string>> = { m: { cowboy: "Farmer", helmet: "Worker", crown: "King", witch: "Witch" }, f: { cowboy: "Farmer", helmet: "Worker", crown: "King", witch: "Witch" } };
 /** Gesicht: vom Haar-Kopf, sonst vom Standardkopf */
 const FACE_DEFAULT = { m: "Suit", f: "Casual" };
@@ -250,7 +251,10 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   const bf = g === "m" ? BEARD_FROM[look.beard] : undefined;
   if (bf) {
     const [bh, kind] = bf;
-    if (kind === "beard") show(bh, P[bh]?.beard, hair, 0.9);
+    if (kind === "beard") {
+      // nur der Teil unterhalb der Augen (beim Punk-Kopf hat das Bartmaterial auch Flecken oben am Kopf)
+      for (const m of show(bh, P[bh]?.beard, hair, 0.9)) m.geometry = track(subset(m.geometry, m.bindMatrix, (a, b, c) => Math.max(a.y, b.y, c.y) < eye.y));
+    }
     else {
       // aus der Frisur des Kopfes herausgeschnitten (nur der Teil unter den Augen vorne); läuft parallel zur Frisur, daher eigenes Netz
       const src = heads.get(bh)?.parts.get(P[bh]?.hair?.[0] ?? "");
