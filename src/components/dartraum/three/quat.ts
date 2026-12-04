@@ -250,6 +250,19 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   // Kopfknochen für Brillen und eigene Mützen
   const bi = skinMesh.skeleton.bones.findIndex((b) => b.name === "Head");
   if (bi < 0) return null;
+  // Frauenköpfe des Pakets haben oben keinen Schädel (den deckt sonst die Frisur ab): eigene Kopfhaut darunterlegen
+  if (g === "f" && (look.hair === "bald" || look.hair === "mohawk" || look.hair === "tied")) {
+    const bone = skinMesh.skeleton.bones[bi];
+    const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(skinMesh.skeleton.boneInverses[bi]); bone.add(holder);
+    const base = sb.max.y - size.y * 0.24;
+    const geo = track(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2));
+    const k = look.hair === "tied" ? 0.88 : 1;
+    geo.scale(size.x * 0.52 * k, size.x * 0.5 * k, size.z * 0.55 * k);
+    const sm = (skinMesh.material as THREE.MeshStandardMaterial);
+    const mat = track(sm.clone()); mat.flatShading = true;
+    const cap = new THREE.Mesh(geo, mat); cap.position.set(center.x, base, center.z + fwd * size.z * -0.04);
+    cap.castShadow = true; cap.frustumCulled = false; cap.name = "Scalp"; holder.add(cap);
+  }
   return { eye, eyeHalf: eb ? (eb.max.x - eb.min.x) / 2 : size.x * 0.2, front: fwd > 0 ? sb.max.z : sb.min.z, top: sb.max.y, center, size,
     bone: skinMesh.skeleton.bones[bi], boneInv: skinMesh.skeleton.boneInverses[bi].clone() };
 }
