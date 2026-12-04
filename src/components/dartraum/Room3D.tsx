@@ -33,7 +33,9 @@ function plan(uses: UsePoint[], rand: () => number, pause: boolean, collectFirst
   const collect = () => t.push({ kind: "walk", to: [4, STYLE === "q" ? 0.3 : 0.62] }, { kind: "collect", dur: 1.2, face: FACE.board }, { kind: "walk", to: [4, 1.8] });
   if (collectFirst) { collect(); return t; }
   if (pause) breakTasks(t, go, uses, rand);
-  go(...STAND);
+  // von hinten auf den Wurfplatz zugehen, damit die letzten Schritte schon Richtung Board zeigen
+  go(STAND[0], STAND[1] + 0.7);
+  t.push({ kind: "walk", to: [STAND[0], STAND[1]] });
   t.push({ kind: "throw", dur: 3 * 1.2 + 0.4, face: FACE.board });
   collect();
   return t;

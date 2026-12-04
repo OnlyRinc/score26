@@ -511,8 +511,13 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   }
   const armOut = assets.kind === "q" ? 0 : (ARM_OUT[look.build] ?? 0) + (fem && ARM_OUT[look.build] ? 0.03 : 0);
   const armL = bone("LeftArm"), armR = bone("RightArm"), armT = bone(`${S}Arm`), foreT = bone(`${S}ForeArm`);
-  const hipsB = bone("Hips"), spine2 = bone("Spine2");
+  const hipsB = bone("Hips"), spine2 = bone("Spine2"), spineB = bone("Spine");
+  let mixOut: [THREE.Bone, THREE.Quaternion][] | null = null;
   const thighF = bone(`${S}UpLeg`), calfF = bone(`${S}Leg`), thighB = bone(`${O}UpLeg`), calfB = bone(`${O}Leg`);
+  // Wurfstand weich ein- und ausblenden statt von einem Bild aufs nächste umzuspringen
+  let stanceW = 0;
+  const stanceQ = new Map<THREE.Bone, THREE.Quaternion>();
+  const stanceBones = () => [hipsB, spine2, thighF, calfF, thighB, calfB, armT, foreT, handR, bone(`${S}Foot`), bone(`${O}Foot`)].filter(Boolean) as THREE.Bone[];
   const up = new THREE.Vector3(), side = new THREE.Vector3(), dirD = new THREE.Vector3();
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), fwd = new THREE.Vector3();
@@ -528,16 +533,28 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
   const update = (pose: Pose3D, phase: number, _time: number, holding: boolean, dt: number) => {
     void _time;
     play(CLIP[pose]);
+    // Die Animation schreibt einen Knochen nur, wenn sich ihr Wert ändert. Unsere Handanpassungen (Wurf, Sitzen) würden sich
+    // sonst Bild für Bild aufsummieren: vorher den Stand nach der letzten Animation wiederherstellen
+    if (mixOut) for (const [b, q] of mixOut) b.quaternion.copy(q);
     // Beim Wurf bleibt der Körper ruhig: die Steh-Animation (Atmen, Wippen) wird angehalten
     mixer.update(dt);
+    if (!mixOut) { mixOut = []; model.traverse((o) => { if ((o as THREE.Bone).isBone) mixOut!.push([o as THREE.Bone, new THREE.Quaternion()]); }); }
+    for (const [b, q] of mixOut) q.copy(b.quaternion);
     if (pose === "throw") {
       // ruhige Grundhaltung beim ersten Wurfbild merken und danach festhalten (kein Atmen und Wippen beim Wurf)
-      if (!frozen) { frozen = []; model.traverse((o) => { if ((o as THREE.Bone).isBone) frozen!.push([o as THREE.Bone, o.quaternion.clone(), o.position.clone()]); }); }
+      // erst festhalten, wenn die Laufbewegung ausgeblendet ist (sonst bleibt ein halber Schritt stehen)
+      if (!frozen) { if (stanceW >= 1) { frozen = []; model.traverse((o) => { if ((o as THREE.Bone).isBone) frozen!.push([o as THREE.Bone, o.quaternion.clone(), o.position.clone()]); }); } }
       else for (const [b, q, p] of frozen) { b.quaternion.copy(q); b.position.copy(p); }
     } else frozen = null;
     model.position.y = assets.lift - (pose === "throw" && assets.kind !== "q" ? 0.025 : 0) - (assets.kind === "q" && (pose === "sit" || pose === "desk") ? QUAT_SIT_DROP : 0);
     // größere Figur: im Sitzen etwas weiter nach hinten, damit das Becken auf dem Polster liegt
-    model.position.z = assets.kind === "q" && pose === "sit" ? -tune("__sback", 0.12) : 0;
+    model.position.z = assets.kind === "q" && pose === "sit" ? -tune("__sback", 0.45) : 0;
+    if (assets.kind === "q" && pose === "sit") {
+      // an die Rückenlehne lehnen statt vorgebeugt auf der Kante
+      root.updateMatrixWorld(true);
+      side.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(qb));
+      turn(spineB, tune("__slean", 0.12), side);
+    }
     dartHolder.visible = holding && pose !== "drink"; cup.visible = pose === "drink";
     root.updateMatrixWorld(true);
     if (armOut && pose !== "throw") {
@@ -554,6 +571,14 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       setWorldDir(foreT, new THREE.Vector3(-sx * 0.05, Math.sin(tune("__cf", 1.15) - pull * 2), Math.cos(tune("__cf", 1.15) - pull * 2)).normalize());
       if (assets.kind === "q") setHandWorld(tune("__ch", 0.9), 0.9);
       armT.quaternion.copy(qa0.slerp(armT.quaternion, k)); foreT.quaternion.copy(qf0.slerp(foreT.quaternion, k)); handR.quaternion.copy(qh0.slerp(handR.quaternion, k));
+      root.updateMatrixWorld(true);
+    }
+    stanceW = Math.max(0, Math.min(1, stanceW + (pose === "throw" ? dt : -dt) / 0.4));
+    const sw = ease(stanceW);
+    const animQ = pose === "throw" || stanceW > 0 ? stanceBones().map((b) => [b, b.quaternion.clone()] as const) : [];
+    if (pose !== "throw" && stanceW > 0 && stanceQ.size) {
+      // aus dem Wurfstand zurück in die normale Bewegung
+      for (const [b, q] of animQ) { const t = stanceQ.get(b); if (t) b.quaternion.copy(q).slerp(t, sw); }
       root.updateMatrixWorld(true);
     }
     if (pose === "throw") {
@@ -586,6 +611,9 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       root.updateMatrixWorld(true);
       qd.setFromUnitVectors(Y_AXIS, dirD); dartHolder.getWorldQuaternion(qp);
       dart.quaternion.copy(qp.invert().multiply(qd));
+      // Wurfstand merken und beim Hinstellen von der Laufhaltung aus einblenden
+      for (const [b, q] of animQ) { stanceQ.set(b, b.quaternion.clone()); if (sw < 1) b.quaternion.copy(q).slerp(stanceQ.get(b)!, sw); }
+      if (sw < 1) root.updateMatrixWorld(true);
     } else if (assets.kind === "q") {
       // Dart liegt waagerecht nach vorn
       dirD.set(0, 0.05, 1).normalize().applyQuaternion(root.getWorldQuaternion(qb));
