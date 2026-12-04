@@ -68,13 +68,16 @@ export function buildQuatHat(h: QuatHead, id: string, color: string, track: Trac
   const cx = h.center.x, cz = h.center.z + fwd * h.size.z * 0.02, base = h.eye.y + (h.top - h.eye.y) * 0.14, domeH = Math.max((h.top - base) * 1.1, h.size.x * 0.62);
   const dome = (k: number) => { const geo = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); geo.scale(rx * k, domeH * k, rz * k); return geo; };
   if (id === "cap" || id === "capback") {
-    add(g, track, dome(0.98), m, cx, base, cz);
+    // Kappe sitzt tiefer und flacher als die Mütze, der Schirm direkt über den Augenbrauen
+    const cb = h.eye.y + (h.top - h.eye.y) * 0.38, capH = Math.max((h.top - cb) * 1.3, h.size.x * 0.42);
+    const cap = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(rx * 1.02, capH, rz * 1.02);
+    add(g, track, cap, m, cx, cb, cz);
     const dir = id === "cap" ? fwd : -fwd;
-    // Schirm: flache Scheibe, deren hintere Hälfte unter der Kappe verschwindet
-    const brim = new THREE.CylinderGeometry(rx * 0.8, rx * 0.8, h.size.y * 0.045, 14); brim.scale(1, 1, 0.85);
-    const b = add(g, track, brim, mat(track, new THREE.Color(color).multiplyScalar(0.8), { roughness: 0.8 }), cx, base, cz + dir * rz * 1.05);
-    b.rotation.x = dir * 0.32;
-    add(g, track, new THREE.SphereGeometry(rx * 0.08, 6, 4), m, cx, base + domeH * 0.98, cz);
+    // Schirm: halbe Scheibe, die vorne an der Kuppel ansetzt und weit herausragt
+    const brim = new THREE.CylinderGeometry(rx * 0.8, rx * 0.8, h.size.y * 0.05, 12, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 0.85);
+    const b = add(g, track, brim, mat(track, new THREE.Color(color).multiplyScalar(0.6), { roughness: 0.8 }), cx, cb + h.size.y * 0.04, cz + dir * rz * 0.85);
+    b.rotation.order = "YXZ"; b.rotation.y = dir > 0 ? 0 : Math.PI; b.rotation.x = 0.04;
+    add(g, track, new THREE.SphereGeometry(rx * 0.08, 6, 4), m, cx, cb + capH, cz);
   } else if (id === "beanie") {
     add(g, track, dome(1.07), m, cx, base, cz);
     const cuff = new THREE.CylinderGeometry(1, 1, h.size.y * 0.1, 14, 1, true); cuff.scale(rx * 1.1, 1, rz * 1.1);

@@ -219,7 +219,8 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
     for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m).min.y);
     // Krone sitzt auf dem Kopf: Haare darunter bleiben
     if (look.hat === "crown") hatBottom = Infinity;
-  } else if (look.hat === "cap" || look.hat === "capback" || look.hat === "beanie") hatBottom = eye.y + (sb.max.y - eye.y) * 0.2;
+  } else if (look.hat === "cap" || look.hat === "capback") hatBottom = eye.y + (sb.max.y - eye.y) * 0.42;
+  else if (look.hat === "beanie") hatBottom = eye.y + (sb.max.y - eye.y) * 0.2;
   // Frisur
   if (look.hair !== "bald" && hairHead) {
     for (const m of show(hairHead, P[hairHead]?.hair, hair)) {
