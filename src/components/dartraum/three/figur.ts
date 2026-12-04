@@ -485,7 +485,9 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     };
     const GRIP: Record<string, number[]> = { Index: [0.35, 0.95, 0.7], Middle: [0.45, 0.95, 0.7], Ring: [0.6, 1.0, 0.7], Pinky: [1.3, 1.2, 0.8] };
     // Hände des Pakets sind recht groß: etwas verkleinern (Skalierung wird von den Animationen nicht verändert)
-    for (const side of ["Left", "Right"]) bones.get(`${side}Hand`)?.scale.setScalar(tune("__hand", 0.78));
+    // Unterarm etwas kürzer und schmaler (Verhältnis zum Oberarm), die Hand gleicht das aus
+    const foreS = tune("__fore", 0.86);
+    for (const side of ["Left", "Right"]) { bones.get(`${side}ForeArm`)?.scale.setScalar(foreS); bones.get(`${side}Hand`)?.scale.setScalar(tune("__hand", 0.78) / foreS); }
     root.updateMatrixWorld(true);
     for (const side of ["Left", "Right"]) {
       const sg = (side === "Left" ? -1 : 1) * tune("__curl", 1), throwing = side === S;
@@ -496,8 +498,8 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
       if (throwing) {
         // Daumen unter die Finger drehen
         const t1 = bones.get(`${side}HandThumb1`), t2 = bones.get(`${side}HandThumb2`), t3 = bones.get(`${side}HandThumb3`);
-        if (t1) { rotW(t1, new THREE.Vector3(0, 1, 0), sg * 0.55); rotW(t1, new THREE.Vector3(1, 0, 0), 0.35); }
-        if (t2) rotW(t2, new THREE.Vector3(0, 1, 0), sg * 0.3);
+        if (t1) { rotW(t1, new THREE.Vector3(0, 1, 0), sg * tune("__t1y", 0.2)); rotW(t1, new THREE.Vector3(1, 0, 0), tune("__t1x", 0.35)); }
+        if (t2) rotW(t2, new THREE.Vector3(0, 1, 0), sg * tune("__t2y", 0.1));
         if (t3) rotW(t3, new THREE.Vector3(0, 1, 0), sg * 0.25);
       }
     }
@@ -601,13 +603,16 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
 
   /** Dart zwischen Daumenspitze und Zeigefinger setzen (Barrel-Mitte im Griff) */
   const thumb2 = bones.get(`${S}HandThumb2`), thumb3 = bones.get(`${S}HandThumb3`), index2 = bones.get(`${S}HandIndex3`), middle2 = bones.get(`${S}HandMiddle3`);
-  const gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), dTip = new THREE.Vector3();
+  const gA = new THREE.Vector3(), gB = new THREE.Vector3(), gC = new THREE.Vector3(), gD = new THREE.Vector3(), dTip = new THREE.Vector3();
+  const indexP = bones.get(`${S}HandIndex2`)!;
   function placeDart() {
-    if (!thumb2 || !thumb3 || !index2 || !middle2) return;
+    if (!thumb2 || !thumb3 || !index2 || !middle2 || !indexP) return;
     root.updateMatrixWorld(true);
     thumb3.getWorldPosition(gA); thumb2.getWorldPosition(gB); gA.addScaledVector(gA.clone().sub(gB), 0.8); // Daumenspitze
+    // Fingerkuppen: vom letzten Gelenk ein Stück weiter in Fingerrichtung
     index2.getWorldPosition(gB); middle2.getWorldPosition(gC); gB.lerp(gC, 0.5);
-    const grip = gA.lerp(gB, 0.5);
+    const pip = indexP.getWorldPosition(gD), tipDir = gB.clone().sub(pip); gB.addScaledVector(tipDir, tune("__tip", 0.5));
+    const grip = gA.lerp(gB, tune("__gripT", 0.8));
     dTip.set(0, 1, 0).applyQuaternion(dart.getWorldQuaternion(qa));
     const worldPos = grip.addScaledVector(dTip, -0.1);
     dart.position.copy(dartHolder.worldToLocal(worldPos));
