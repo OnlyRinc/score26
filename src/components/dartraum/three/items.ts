@@ -10,6 +10,23 @@ export const OCHE = 2.37;
 export const STAGE_RECT = { x0: 2.6, x1: 5.4, z0: 0, z1: 5.2, h: 0.1 };
 const WALL_H = 3.1, N = 8;
 
+/** Möbel aus Quaternius "Ultimate House Interior" (CC0), passend zur Quaternius-Figur. Das Paket ist etwa doppelt so groß wie in Metern. */
+const QUAT_FURNITURE: Record<string, { n: string; s: number | [number, number, number]; dx?: number; dz?: number; dy?: number; rot?: number }> = {
+  couch_pillows: { n: "qi_Couch_Medium1", s: 0.47 },
+  armchair_pillows: { n: "qi_Couch_Small2", s: 0.6, dz: 0.1 },
+  chair_A: { n: "qi_Chair_1", s: 0.52 },
+  table_low: { n: "qi_Table_RoundSmall", s: [0.5, 0.4, 0.5] },
+  table_round_A_small_decorated: { n: "qi_Table_RoundSmall2", s: 0.55 },
+  fridge_A_decorated: { n: "qi_Kitchen_Fridge", s: 0.55, dz: 0.08 },
+  cabinet_small_decorated: { n: "qi_NightStand_1", s: 0.55 },
+  cabinet_medium_decorated: { n: "qi_Drawer_1", s: 0.5 },
+  cactus_medium_A: { n: "qi_Houseplant_3", s: 1.2 },
+  cactus_small_A: { n: "qi_Houseplant_5", s: 1.0 },
+  lamp_standing: { n: "qi_Light_Floor1", s: 1.0 },
+  rug_rectangle_stripes_A: { n: "qi_Carpet_1", s: [0.6, 0.3, 0.6], dy: 0.012, rot: Math.PI / 2 },
+  rug_oval_A: { n: "qi_Carpet_Round", s: [0.6, 0.3, 0.6], dy: 0.012 },
+};
+
 interface Ctx { kit?: THREE.Object3D; info: { name: string }; keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
 
 function helpers(g: THREE.Group, c: Ctx) {
@@ -24,11 +41,13 @@ function helpers(g: THREE.Group, c: Ctx) {
     const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return add(o);
   };
   const glow = (color: string, intensity = 2) => M(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.3 });
-  /** Fertiges KayKit-Möbel */
+  /** Fertiges Möbel (KayKit, oder das passende Quaternius-Möbel, wenn es eins gibt) */
   const put = (name: string, x = 0, z = 0, rot = 0, scale: number | [number, number, number] = 0.75, y = 0) => {
-    const src = c.kit?.getObjectByName(name);
+    const sw = QUAT_FURNITURE[name], alt = sw && c.kit?.getObjectByName(sw.n);
+    const src = alt || c.kit?.getObjectByName(name);
     if (!src) return null;
     const o = src.clone(true);
+    if (alt) { scale = sw.s; x += sw.dx ?? 0; z += sw.dz ?? 0; y += sw.dy ?? 0; rot += sw.rot ?? 0; }
     o.position.set(x, y, z); o.rotation.y = rot;
     if (Array.isArray(scale)) o.scale.set(...scale); else o.scale.setScalar(scale);
     o.traverse((m) => { const mm = m as THREE.Mesh; if (mm.isMesh) { mm.castShadow = true; mm.receiveShadow = true; } });
