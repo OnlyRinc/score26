@@ -270,9 +270,15 @@ export function boardSpans(layout: Placed[], max: number): { spot: BoardSpot; l:
     };
   });
 }
+/** Höhe des Wurf-Podests auf der Bühne */
+export const RISER_H = 0.07;
 /** Bühnen: eine eigene an jedem Steeldart-Board */
 export function stageRects(layout: Placed[]) {
-  return boardSpans(layout, 1.2).map(({ spot, l, r }) => ({ x0: spot.x - l, x1: spot.x + r, z0: 0, z1: 3.9, h: 0.1 }));
+  return boardSpans(layout, 1.2).map(({ spot, l, r }) => ({
+    x0: spot.x - l, x1: spot.x + r, z0: 0, z1: 3.9, h: 0.1,
+    /** Wurf-Podest wie auf der Profi-Bühne: beginnt an der Abwurflinie und geht 1,3 m nach hinten */
+    riser: { x0: spot.x - 0.5, x1: spot.x + 0.5, z0: spot.oche, z1: spot.oche + 1.3, h: RISER_H },
+  }));
 }
 
 // ---------------- Platz-Regeln ----------------

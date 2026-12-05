@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
-  FURNITURE_BY_ID, boardsOf, footprint, isDarkRoom, laneOf, localToRoom, roomDims, stageRects, boardSpans, type BoardSpot, type FurnitureUse, type Placed, type RoomCfg,
+  FURNITURE_BY_ID, boardsOf, footprint, isDarkRoom, laneOf, localToRoom, roomDims, stageRects, boardSpans, RISER_H, type BoardSpot, type FurnitureUse, type Placed, type RoomCfg,
 } from "@/lib/dartraum/furniture";
 import type { DartSetup, Jersey } from "@/lib/dartraum/catalog";
 import { CYAN, PINK, foamTexture, fonts, neonText, signTexture } from "./textures";
@@ -280,14 +280,15 @@ const FIXED: Record<string, Builder> = {
     h.box(s1 - s0, S.h / 2, 0.32, top, (s0 + s1) / 2, 0, S.z1 + 0.16, 0);
     // Laufteppich vom Board bis vor die Stufe, Abwurflinie oben auf der Bühne
     h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), bx, S.h, (oche + 0.45) / 2, 0);
-    // erhöhte Oche wie auf der WM-Bühne: Leiste vor den Füßen, rundherum beleuchtet
-    const oz = oche - 0.06, ow = 1.0, oh = 0.06, od = 0.12, y0 = S.h + 0.006;
-    h.box(ow, oh, od, h.M("#2a2a33", { roughness: 0.3, metalness: 0.4 }), bx, y0, oz + od / 2, 0.008);
-    const ol = h.glow("#eaf8ff", 2);
-    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0 + oh - 0.006, oz + od + 0.004, 0.003);
-    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0, oz + od + 0.006, 0.003);
-    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0 + oh - 0.006, oz - 0.004, 0.003);
-    for (const sx of [-1, 1]) h.box(0.012, oh, od, ol, bx + sx * (ow / 2 + 0.006), y0, oz + od / 2, 0.003);
+    // Wurf-Podest wie auf der Profi-Bühne: beginnt an der Abwurflinie, geht 1,3 m nach hinten, rundum beleuchtet
+    const rw = 1.0, rd = 1.3, rh = RISER_H, y0 = S.h + 0.006;
+    h.box(rw, rh - 0.012, rd, h.M("#1d6f9a", { roughness: 0.8 }), bx, y0, oche + rd / 2, 0.006);
+    const rl = h.glow("#f2e8ff", 2.4);
+    h.box(rw + 0.02, 0.014, 0.014, rl, bx, y0 + 0.01, oche + rd + 0.007, 0.003);
+    h.box(rw + 0.02, 0.014, 0.014, rl, bx, y0 + 0.01, oche - 0.007, 0.003);
+    for (const sx of [-1, 1]) h.box(0.014, 0.014, rd + 0.02, rl, bx + sx * (rw / 2 + 0.007), y0 + 0.01, oche + rd / 2, 0.003);
+    // zwei Bodenstrahler im Podest
+    for (const sx of [-1, 1]) h.cyl(0.04, 0.04, 0.006, h.M("#b9a77a", { metalness: 0.8, roughness: 0.3 }), bx + sx * 0.25, y0 + rh - 0.012, oche + 0.25, 16);
     // Leuchtkanten vorne (auch an der Stufe) und an den äußeren Seiten
     const led = h.glow(PINK, 3);
     h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0);
@@ -365,7 +366,7 @@ export interface BuiltItems {
   uses: UsePoint[];
   boards: BoardRender[];
   /** Bühnen (eine pro Steeldart-Board), falls aufgebaut */
-  stage: { x0: number; x1: number; z0: number; z1: number; h: number }[];
+  stage: ReturnType<typeof stageRects>;
   animate: (t: number) => void;
   dispose: () => void;
 }

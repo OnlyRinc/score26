@@ -367,7 +367,8 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
         const S = items.stage.find((r) => sim.x >= r.x0 && sim.x <= r.x1 && sim.z >= r.z0 && sim.z <= r.z1);
         const onStage = !!S;
         const lift = task.kind !== "walk" ? task.lift ?? 0 : 0;
-        char.root.position.set(sim.x, (onStage ? S!.h : 0) + lift, sim.z);
+        const R = S?.riser, onRiser = !!R && sim.x >= R.x0 && sim.x <= R.x1 && sim.z >= R.z0 && sim.z <= R.z1;
+        char.root.position.set(sim.x, (onStage ? S!.h : 0) + (onRiser ? R!.h : 0) + lift, sim.z);
         char.root.rotation.y = sim.rot;
         // Test-Hilfe: feste Wurf-Phase für Standbilder (wird nur von automatischen Bildtests gesetzt)
         const fixed = (window as unknown as { __throwPhase?: number }).__throwPhase;
