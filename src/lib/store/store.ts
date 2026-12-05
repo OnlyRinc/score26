@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import type { MatchSetup, Visit } from "@/lib/game";
 import { DEFAULT_TIEBREAKERS } from "@/lib/tournament";
-import type { FixtureResult, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
+import type { FixtureResult, PlanItem, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
 import type { TrainingEvent, TrainingSettings } from "@/lib/training/training";
 import { DEFAULT_LOOK, normalizeLook, type Look } from "@/lib/dartraum/catalog";
 import type { Guest, Placed, RoomCfg } from "@/lib/dartraum/furniture";
@@ -30,6 +30,7 @@ export interface AppState {
   matches: Record<string, StoredMatch>;
   tournaments: Record<string, Tournament>;
   trainings: Record<string, TrainingSession>;
+  plans: Record<string, PlanItem>;
   settings: Settings;
   dartraum: Record<string, DartraumProfile>;
 
@@ -44,6 +45,10 @@ export interface AppState {
   /** Raum gestalten (Größe, Boden, Wände, Licht), optional mit neuem Aufbau */
   setRoomCfg(playerId: string, cfg: RoomCfg, layout?: Placed[]): void;
   setGuests(playerId: string, guests: Guest[]): void;
+
+  addPlan(p: Omit<PlanItem, "id" | "createdAt">): string;
+  updatePlan(id: string, p: Partial<PlanItem>): void;
+  deletePlan(id: string): void;
 
   createTraining(settings: TrainingSettings, playerId: string | undefined, playerName: string): string;
   addTrainingEvent(id: string, e: TrainingEvent): void;
@@ -80,6 +85,7 @@ export const useStore = create<AppState>()(
       tournaments: {},
       trainings: {},
       dartraum: {},
+      plans: {},
       settings: { inputMode: "total", speech: false, handicapPointsPer10: 50, askDoubles: true },
 
       addPlayer(p) {
@@ -262,6 +268,22 @@ export const useStore = create<AppState>()(
         set((s) => {
           const pr = s.dartraum[pid] ?? emptyProfile();
           return { dartraum: { ...s.dartraum, [pid]: { ...pr, guests } } };
+        });
+      },
+
+      addPlan(p) {
+        const id = nanoid(10);
+        set((s) => ({ plans: { ...s.plans, [id]: { ...p, id, createdAt: Date.now() } } }));
+        return id;
+      },
+      updatePlan(id, p) {
+        set((s) => (s.plans[id] ? { plans: { ...s.plans, [id]: { ...s.plans[id], ...p } } } : s));
+      },
+      deletePlan(id) {
+        set((s) => {
+          const plans = { ...s.plans };
+          delete plans[id];
+          return { plans };
         });
       },
 

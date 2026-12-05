@@ -1,17 +1,21 @@
 "use client";
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useHydrated, useStore } from "@/lib/store/store";
 import type { TrainingSession } from "@/lib/store/types";
-import { dartLabel, isCheckoutPossible, minDartsToFinish, suggestCheckout } from "@/lib/game";
+import { isCheckoutPossible, minDartsToFinish } from "@/lib/game";
 import {
   GAME_INFO, RING_LABEL, computeAtc, computeBobs27, computeC121, computeCheckout, computeD99, computeScoring,
-  randomCheckoutTargets, settingsLabel, summarize, type TrainingEvent,
+  settingsLabel, summarize, type TrainingEvent,
 } from "@/lib/training/training";
-import { personalBest } from "@/lib/training/history";
+import { personalBest, prepareSettings } from "@/lib/training/history";
+import { CocardsResult } from "@/components/training/Cocards";
 import { TotalPad } from "@/components/match/TotalPad";
 import { Button, Card, Loading, Modal, Page, PageHeader, cx } from "@/components/ui";
-import { sound180, soundHighFinish, soundLeg, soundTon } from "@/lib/sound/effects";
+import { Big, BigButton, Board, Stat, Suggest, UndoButton, targetName, visitSound } from "@/components/training/play-ui";
+import { ExtraGameView } from "@/components/training/ExtraViews";
+import { AimHeatmap } from "@/components/training/Dartboard";
+import { soundHighFinish, soundLeg, soundTon } from "@/lib/sound/effects";
 
 export default function TrainingPlayPage() {
   return <Suspense fallback={<Loading />}><TrainingPlay /></Suspense>;
@@ -66,52 +70,9 @@ function GameView({ t, push, onUndo }: { t: TrainingSession; push: Push; onUndo:
     case "atc": return <AtcView s={st.s} events={t.events} push={push} onUndo={onUndo} />;
     case "bobs27": return <BobsView s={st.s} events={t.events} push={push} onUndo={onUndo} />;
     case "checkout": return <CheckoutView s={st.s} events={t.events} push={push} onUndo={onUndo} />;
+    default: return <ExtraGameView settings={st} events={t.events} push={push} onUndo={onUndo} />;
   }
 }
-
-// ---------- Bausteine ----------
-function Board({ children }: { children: ReactNode }) {
-  return <div className="rounded-3xl border border-line bg-surface/90 p-4 sm:p-6">{children}</div>;
-}
-function Big({ label, value, accent }: { label: string; value: ReactNode; accent?: string }) {
-  return (
-    <div className="min-w-0 text-center">
-      <div className="text-xs uppercase tracking-widest text-muted sm:text-sm">{label}</div>
-      <div className={cx("font-display text-[min(7vh,9vw,4.5rem)] font-bold leading-none tabular", accent)}>{value}</div>
-    </div>
-  );
-}
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-xl bg-surface-2 px-3 py-2 text-center">
-      <div className="text-[11px] uppercase tracking-widest text-muted">{label}</div>
-      <div className="font-display text-xl font-semibold tabular">{value}</div>
-    </div>
-  );
-}
-function Suggest({ remaining, darts }: { remaining: number; darts: number }) {
-  const s = suggestCheckout(remaining, "double", Math.min(3, darts));
-  if (!s) return null;
-  return <div className="mt-2 text-center font-display text-2xl tracking-wide text-cyan">{s.map(dartLabel).join(" · ")}</div>;
-}
-function BigButton({ children, onClick, className, disabled }: { children: ReactNode; onClick: () => void; className?: string; disabled?: boolean }) {
-  return (
-    <button disabled={disabled} onClick={onClick}
-      className={cx("rounded-2xl border border-line font-display text-[min(5vh,7vw,2.6rem)] font-bold uppercase transition active:scale-[0.97] disabled:opacity-30", className)}>
-      {children}
-    </button>
-  );
-}
-function UndoButton({ onUndo, disabled }: { onUndo: () => void; disabled: boolean }) {
-  return (
-    <button disabled={disabled} onClick={onUndo}
-      className="rounded-2xl border border-live/40 bg-live/10 py-4 font-display text-2xl font-semibold uppercase text-live active:bg-live/30 disabled:opacity-30">
-      ↶ Rückgängig
-    </button>
-  );
-}
-const targetName = (seg: number, prefix = "") => (seg === 25 ? (prefix === "D" ? "Bull" : "Bull") : `${prefix}${seg}`);
-const visitSound = (v: number) => (v === 180 ? sound180 : v >= 100 ? soundTon : undefined);
 
 // ---------- 121 ----------
 function C121View({ s, events, push, onUndo }: { s: Parameters<typeof computeC121>[0]; events: TrainingEvent[]; push: Push; onUndo: () => void }) {
@@ -306,20 +267,23 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
   const better = !best || (summary.higherIsBetter ? summary.score > best.score : summary.score < best.score);
   const hasHistory = !!best;
   const again = () => {
-    let s = t.settings;
-    if (s.game === "checkout") s = { game: "checkout", s: { ...s.s, targets: randomCheckoutTargets(s.s.min, s.s.max, s.s.rounds) } };
+    const s = prepareSettings(t.settings, trainings, t.playerId, t.playerName);
     const id = createTraining(s, t.playerId, t.playerName);
     router.replace(`/training/play/?id=${id}`);
   };
   return (
     <Page>
       <PageHeader title={<>{GAME_INFO[t.settings.game].name} <span className="text-pink">· {t.playerName}</span></>} back="/training/" />
-      <div className="animate-pop mx-auto max-w-xl text-center">
+      <div className={cx("animate-pop mx-auto text-center", t.settings.game === "aimcheck" ? "max-w-4xl" : "max-w-xl")}>
         <div className="text-sm uppercase tracking-widest text-muted">{settingsLabel(t.settings)}</div>
         <div className="my-4 font-display text-6xl font-bold text-pink sm:text-7xl">{summary.scoreLabel}</div>
         {better && hasHistory && <div className="mb-2 inline-block rounded-full bg-cyan/20 px-4 py-1 font-display text-xl uppercase text-cyan">Neuer Bestwert!</div>}
         {!better && best && <div className="mb-2 text-muted">Dein Bestwert: <span className="text-white">{best.label}</span></div>}
         {!hasHistory && <div className="mb-2 text-muted">Erstes Training mit diesen Einstellungen</div>}
+        {t.settings.game === "aimcheck" && (
+          <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} target={t.settings.s.target} /></Card>
+        )}
+        {t.settings.game === "cocards" && <Card className="mt-4"><CocardsResult t={t} /></Card>}
         <Card className="mt-4 text-left">
           <dl className="divide-y divide-line">
             {summary.details.map(([k, v]) => (
