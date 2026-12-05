@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
-  FURNITURE_BY_ID, boardsOf, footprint, isDarkRoom, laneOf, localToRoom, roomDims, stageRect, type BoardSpot, type FurnitureUse, type Placed, type RoomCfg,
+  FURNITURE_BY_ID, boardsOf, footprint, isDarkRoom, laneOf, localToRoom, roomDims, stageRects, boardSpans, type BoardSpot, type FurnitureUse, type Placed, type RoomCfg,
 } from "@/lib/dartraum/furniture";
 import type { DartSetup, Jersey } from "@/lib/dartraum/catalog";
 import { CYAN, PINK, foamTexture, fonts, neonText, signTexture } from "./textures";
@@ -11,7 +11,6 @@ import { DART_ITEMS, type Screen } from "./dartitems";
 
 export const BOARD_POS = new THREE.Vector3(4, 1.73, 0.06);
 export const OCHE = 2.37;
-export const STAGE_RECT = { x0: 2.8, x1: 5.2, z0: 0, z1: 3.9, h: 0.1 };
 const WALL_H = 3.1;
 
 /** Möbel aus Quaternius "Ultimate House Interior" (CC0), passend zur Quaternius-Figur. Das Paket ist etwa doppelt so groß wie in Metern. */
@@ -270,24 +269,28 @@ const FIXED: Record<string, Builder> = {
   },
   /** Bühne: Podest mit Stufe vorne, Leuchtkanten, Laufteppich und eigener Abwurflinie oben drauf */
   stage: (h, c) => {
-    const S = STAGE_RECT, t = c.target, oche = t ? t.oche : OCHE + 0.08, cx = (S.x0 + S.x1) / 2, w = S.x1 - S.x0;
+    const t = c.target, oche = t ? t.oche : OCHE + 0.08, sp = c.span ?? { l: 1.2, r: 1.2, endL: true, endR: true };
+    const S = { x0: BOARD_POS.x - sp.l, x1: BOARD_POS.x + sp.r, z0: 0, z1: 3.9, h: 0.1 };
+    const cx = (S.x0 + S.x1) / 2, w = S.x1 - S.x0, bx = BOARD_POS.x;
     const top = h.M("#2c2733", { roughness: 0.3, metalness: 0.15 }), skirt = h.M("#0b0a10", { roughness: 0.6 });
-    h.box(w, S.h - 0.01, S.z1 - S.z0, skirt, cx, 0, (S.z0 + S.z1) / 2, 0.005);
-    h.box(w, 0.012, S.z1 - S.z0, top, cx, S.h - 0.012, (S.z0 + S.z1) / 2, 0.004);
-    // Stufe vorne über die ganze Breite
-    h.box(w - 0.4, S.h / 2, 0.32, top, cx, 0, S.z1 + 0.16, 0.005);
+    h.box(w, S.h - 0.01, S.z1 - S.z0, skirt, cx, 0, (S.z0 + S.z1) / 2, 0);
+    h.box(w, 0.012, S.z1 - S.z0, top, cx, S.h - 0.012, (S.z0 + S.z1) / 2, 0);
+    // Stufe vorne (an den Außenkanten 20 cm eingerückt)
+    const s0 = S.x0 + (sp.endL ? 0.2 : 0), s1 = S.x1 - (sp.endR ? 0.2 : 0);
+    h.box(s1 - s0, S.h / 2, 0.32, top, (s0 + s1) / 2, 0, S.z1 + 0.16, 0);
     // Laufteppich vom Board bis vor die Stufe, Abwurflinie oben auf der Bühne
-    h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), cx, S.h, (oche + 0.45) / 2, 0);
-    h.box(0.9, 0.012, 0.04, h.glow(CYAN, 2.2), cx, S.h + 0.004, oche, 0.004);
-    // Leuchtkanten vorne (auch an der Stufe) und an den Seiten
+    h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), bx, S.h, (oche + 0.45) / 2, 0);
+    h.box(0.9, 0.012, 0.04, h.glow(CYAN, 2.2), bx, S.h + 0.004, oche, 0.004);
+    // Leuchtkanten vorne (auch an der Stufe) und an den äußeren Seiten
     const led = h.glow(PINK, 3);
-    h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0.005);
-    h.box(w - 0.4, 0.02, 0.02, led, cx, S.h / 2 - 0.025, S.z1 + 0.31, 0.005);
-    for (const x of [S.x0 + 0.0125, S.x1 - 0.0125]) h.box(0.025, 0.025, S.z1 - S.z0, led, x, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
+    h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0);
+    h.box(s1 - s0, 0.02, 0.02, led, (s0 + s1) / 2, S.h / 2 - 0.025, S.z1 + 0.31, 0);
+    if (sp.endL) h.box(0.025, 0.025, S.z1 - S.z0, led, S.x0 + 0.0125, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
+    if (sp.endR) h.box(0.025, 0.025, S.z1 - S.z0, led, S.x1 - 0.0125, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
     // Schriftzug vorne an der Bühne
     const f = fonts();
     const tx = signTexture((ctx, cw, ch) => { ctx.clearRect(0, 0, cw, ch); ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.font = `700 74px ${f.display}`; ctx.fillText("SCORE26", cw / 2, ch / 2 + 26); }, 512, 110);
-    h.plate(tx, 0.36, 0.077, cx + w / 2 - 0.35, S.h / 2, { transparent: true, emissive: "#ffffff", emissiveMap: tx, emissiveIntensity: 0.5 }).position.z = S.z1 + 0.002;
+    h.plate(tx, 0.36, 0.077, bx + 0.55, S.h / 2, { transparent: true, emissive: "#ffffff", emissiveMap: tx, emissiveIntensity: 0.5 }).position.z = S.z1 + 0.002;
   },
   /** Scheinwerfer: Traverse unter der Decke vor dem Board, zwei Strahler mit sichtbarem Lichtkegel (einer aufs Board, einer auf den Werfer) */
   spots: (h, c) => {
@@ -312,14 +315,14 @@ const FIXED: Record<string, Builder> = {
       const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 16, Math.PI), metal); yoke.rotation.y = Math.PI / 2; head.add(yoke);
       // sichtbarer Lichtkegel
       const len = aim.distanceTo(pos) * 0.9;
-      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.32, len, 24, 1, true), c.keep(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.07, len, 24, 1, true), c.keep(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
       cone.position.y = 0.13 + len / 2; cone.renderOrder = 4; head.add(cone);
       if (real) {
         const s = new THREE.SpotLight(col, 5, 9, 0.3, 0.6, 1.4); s.position.copy(pos); s.target.position.copy(aim); h.add(s); h.add(s.target);
       }
     }
   },
-  /** Sponsorenwand hinter einem Board. Stehen Boards nebeneinander, gehen die Wände nahtlos ineinander über. */
+  /** Sponsorenwand hinter einem Board, jede mit eigenem Leuchtrahmen */
   sponsorwall: (h, c) => {
     const f = fonts(), sp = c.span ?? { l: 1.3, r: 1.3, endL: true, endR: true };
     const w = sp.l + sp.r, x = BOARD_POS.x + (sp.r - sp.l) / 2, H = 1.85, y = 1.75;
@@ -354,8 +357,8 @@ export interface BuiltItems {
   objects: Map<string, THREE.Group>;
   uses: UsePoint[];
   boards: BoardRender[];
-  /** Bühne am Haupt-Board, falls aufgebaut */
-  stage: { x0: number; x1: number; z0: number; z1: number; h: number } | null;
+  /** Bühnen (eine pro Steeldart-Board), falls aufgebaut */
+  stage: { x0: number; x1: number; z0: number; z1: number; h: number }[];
   animate: (t: number) => void;
   dispose: () => void;
 }
@@ -373,7 +376,7 @@ export function placeObject(o: THREE.Object3D, p: Placed) {
 }
 
 /** Board-Zubehör, das an jedes Steeldart-Board kommt */
-const PER_BOARD = new Set(["surround", "mat", "cabinet", "ledring", "spots", "sponsorwall"]);
+const PER_BOARD = new Set(["surround", "mat", "cabinet", "ledring", "spots", "sponsorwall", "stage"]);
 
 export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D | undefined, info: ItemsInfo): BuiltItems {
   const group = new THREE.Group();
@@ -396,16 +399,12 @@ export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D |
     if (def.fixed) {
       // Zubehör ist um das Board bei x = 4 gebaut: für jedes Board an seine Stelle schieben
       const targets = PER_BOARD.has(p.id) ? spots.filter((s) => s.kind === "steel") : p.id === "led" ? [{ x: 4 }] : spots.slice(0, 1);
-      const steelXs = spots.filter((s) => s.kind === "steel").map((s) => s.x).sort((a, b) => a - b);
-      for (const t of targets) {
+      const spans = p.id === "sponsorwall" ? boardSpans(layout, 1.3) : p.id === "stage" ? boardSpans(layout, 1.2) : null;
+      for (const t of spans ? spans.map((s) => s.spot) : targets) {
         const sub = new THREE.Group(); sub.position.x = t.x - BOARD_POS.x;
-        ctx.target = "uid" in t ? t : undefined;
-        if (p.id === "sponsorwall") {
-          // bis zur Hälfte zum Nachbar-Board (höchstens 1,3 m), nicht über die Raumecken
-          const i = steelXs.indexOf(t.x), prev = steelXs[i - 1], next = steelXs[i + 1];
-          const l = Math.min(1.3, t.x, prev !== undefined ? (t.x - prev) / 2 : 9), r = Math.min(1.3, W - t.x, next !== undefined ? (next - t.x) / 2 : 9);
-          ctx.span = { l, r, endL: prev === undefined || t.x - prev > 2.6, endR: next === undefined || next - t.x > 2.6 };
-        }
+        ctx.target = "uid" in t ? (t as BoardSpot) : undefined;
+        const sp = spans?.find((s) => s.spot === t);
+        if (sp) ctx.span = { l: Math.min(sp.l, t.x), r: Math.min(sp.r, W - t.x), endL: sp.endL, endR: sp.endR };
         b(helpers(sub, ctx), ctx, style); g.add(sub);
       }
       ctx.target = undefined; ctx.span = undefined;
@@ -427,7 +426,7 @@ export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D |
   ctx.cur = undefined;
   const boards: BoardRender[] = spots.map((spot) => ({ spot, screen: ctx.screens.get(spot.uid), mm: (spot.kind === "steel" ? 0.36 : 0.26) / 225 }));
   return {
-    group, objects, uses, boards, stage: layout.some((p) => p.id === "stage") ? stageRect(layout) : null,
+    group, objects, uses, boards, stage: layout.some((p) => p.id === "stage") ? stageRects(layout) : [],
     animate: (t) => anims.forEach((a) => a(t)),
     dispose: () => {
       group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.kit) m.geometry.dispose(); });

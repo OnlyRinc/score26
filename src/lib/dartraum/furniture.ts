@@ -257,11 +257,22 @@ export function laneOf(b: BoardSpot | Placed): Rect {
   const x = b.x, kind = "kind" in b ? b.kind : FURNITURE_BY_ID.get(b.id)?.board;
   return { x0: x - 0.9, x1: x + 0.9, z0: 0, z1: kind === "edart" ? 3.75 : 3.3 };
 }
-/** Bühne am Haupt-Board */
-export function stageRect(layout: Placed[]) {
-  const main = boardsOf(layout)[0];
-  const x = main ? main.x : 4;
-  return { x0: x - 1.2, x1: x + 1.2, z0: 0, z1: 3.9, h: 0.1 };
+/** Wie weit Bühne/Sponsorenwand an einem Board nach links und rechts reichen: höchstens max, mit 20 cm Lücke zum Nachbar-Board (jedes Board für sich), nicht durch die linke Wand */
+export function boardSpans(layout: Placed[], max: number): { spot: BoardSpot; l: number; r: number; endL: boolean; endR: boolean }[] {
+  const all = boardsOf(layout), steel = all.filter((b) => b.kind === "steel");
+  const list = (steel.length ? steel : all.slice(0, 1)).sort((a, b) => a.x - b.x);
+  return list.map((spot, i) => {
+    const prev = list[i - 1]?.x, next = list[i + 1]?.x;
+    return {
+      spot,
+      l: Math.min(max, spot.x, prev !== undefined ? (spot.x - prev) / 2 - 0.1 : 99), r: Math.min(max, next !== undefined ? (next - spot.x) / 2 - 0.1 : 99),
+      endL: true, endR: true,
+    };
+  });
+}
+/** Bühnen: eine eigene an jedem Steeldart-Board */
+export function stageRects(layout: Placed[]) {
+  return boardSpans(layout, 1.2).map(({ spot, l, r }) => ({ x0: spot.x - l, x1: spot.x + r, z0: 0, z1: 3.9, h: 0.1 }));
 }
 
 // ---------------- Platz-Regeln ----------------
@@ -312,7 +323,7 @@ export function canPlace(p: Placed, layout: Placed[], size = 1): boolean {
   // Bodenmöbel: nicht in eine Wurfbahn, nicht auf die Bühne
   for (const o of others) if (FURNITURE_BY_ID.get(o.id)?.board && overlap(r, laneOf(o))) return false;
   // Bühne samt Stufe vorne (35 cm) freihalten
-  if (layout.some((o) => o.id === "stage")) { const st = stageRect(layout); if (overlap(r, { ...st, z1: st.z1 + 0.35 })) return false; }
+  if (layout.some((o) => o.id === "stage") && stageRects(layout).some((st) => overlap(r, { ...st, z1: st.z1 + 0.35 }))) return false;
   if (def.flat) return true;
   return !others.some((o) => isFloor(FURNITURE_BY_ID.get(o.id)) && overlap(r, footprint(o), 0.02));
 }

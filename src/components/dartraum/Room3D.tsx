@@ -364,8 +364,8 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
           if (task.kind !== "throw" && sim.t >= task.dur) { sim.tasks.shift(); sim.t = 0; sim.bubble = null; }
         }
         // Figur setzen; Sitzhöhe kommt vom Möbel, auf der Bühne steht man 10 cm höher
-        const S = items.stage;
-        const onStage = S && sim.x >= S.x0 && sim.x <= S.x1 && sim.z >= S.z0 && sim.z <= S.z1;
+        const S = items.stage.find((r) => sim.x >= r.x0 && sim.x <= r.x1 && sim.z >= r.z0 && sim.z <= r.z1);
+        const onStage = !!S;
         const lift = task.kind !== "walk" ? task.lift ?? 0 : 0;
         char.root.position.set(sim.x, (onStage ? S!.h : 0) + lift, sim.z);
         char.root.rotation.y = sim.rot;
