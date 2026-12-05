@@ -280,7 +280,14 @@ const FIXED: Record<string, Builder> = {
     h.box(s1 - s0, S.h / 2, 0.32, top, (s0 + s1) / 2, 0, S.z1 + 0.16, 0);
     // Laufteppich vom Board bis vor die Stufe, Abwurflinie oben auf der Bühne
     h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), bx, S.h, (oche + 0.45) / 2, 0);
-    h.box(0.9, 0.012, 0.04, h.glow(CYAN, 2.2), bx, S.h + 0.004, oche, 0.004);
+    // erhöhte Oche wie auf der WM-Bühne: Leiste vor den Füßen, rundherum beleuchtet
+    const oz = oche - 0.06, ow = 1.0, oh = 0.06, od = 0.12, y0 = S.h + 0.006;
+    h.box(ow, oh, od, h.M("#2a2a33", { roughness: 0.3, metalness: 0.4 }), bx, y0, oz + od / 2, 0.008);
+    const ol = h.glow("#eaf8ff", 2);
+    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0 + oh - 0.006, oz + od + 0.004, 0.003);
+    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0, oz + od + 0.006, 0.003);
+    h.box(ow + 0.02, 0.012, 0.012, ol, bx, y0 + oh - 0.006, oz - 0.004, 0.003);
+    for (const sx of [-1, 1]) h.box(0.012, oh, od, ol, bx + sx * (ow / 2 + 0.006), y0, oz + od / 2, 0.003);
     // Leuchtkanten vorne (auch an der Stufe) und an den äußeren Seiten
     const led = h.glow(PINK, 3);
     h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0);
