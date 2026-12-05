@@ -280,16 +280,13 @@ const FIXED: Record<string, Builder> = {
     h.box(s1 - s0, S.h / 2, 0.32, top, (s0 + s1) / 2, 0, S.z1 + 0.16, 0);
     // Laufteppich vom Board bis vor die Stufe, Abwurflinie oben auf der Bühne
     h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), bx, S.h, (oche + 0.45) / 2, 0);
-    // Podest wie auf der Profi-Bühne: schwarz, von der Abwurflinie bis vors Board, rundum beleuchtet.
+    // Podest wie auf der Profi-Bühne: schwarz, von der Abwurflinie bis an die Wand, rundum beleuchtet.
     // Der Spieler steht davor an der Kante (die Kante ist die Abwurflinie) und wirft darüber.
-    const rw = 1.0, rz0 = 0.5, rd = oche - rz0, rh = RISER_H, y0 = S.h + 0.006;
+    const rw = 1.0, rz0 = 0.02, rd = oche - rz0, rh = RISER_H, y0 = S.h + 0.006;
     h.box(rw, rh - 0.012, rd, h.M("#0d0c11", { roughness: 0.55, metalness: 0.2 }), bx, y0, rz0 + rd / 2, 0.006);
     const rl = h.glow("#f2e8ff", 2.4);
     h.box(rw + 0.02, 0.014, 0.014, rl, bx, y0 + 0.01, oche + 0.007, 0.003);
-    h.box(rw + 0.02, 0.014, 0.014, rl, bx, y0 + 0.01, rz0 - 0.007, 0.003);
     for (const sx of [-1, 1]) h.box(0.014, 0.014, rd + 0.02, rl, bx + sx * (rw / 2 + 0.007), y0 + 0.01, rz0 + rd / 2, 0.003);
-    // zwei Bodenstrahler vorne im Podest
-    for (const sx of [-1, 1]) h.cyl(0.04, 0.04, 0.006, h.M("#b9a77a", { metalness: 0.8, roughness: 0.3 }), bx + sx * 0.25, y0 + rh - 0.012, rz0 + 0.3, 16);
     // Leuchtkanten vorne (auch an der Stufe) und an den äußeren Seiten
     const led = h.glow(PINK, 3);
     h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0);

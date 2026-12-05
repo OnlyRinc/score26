@@ -276,8 +276,8 @@ export const RISER_H = 0.07;
 export function stageRects(layout: Placed[]) {
   return boardSpans(layout, 1.2).map(({ spot, l, r }) => ({
     x0: spot.x - l, x1: spot.x + r, z0: 0, z1: 3.9, h: 0.1,
-    /** Podest von 0,5 m vor der Wand bis zur Abwurflinie: wer Pfeile holt, läuft darüber */
-    riser: { x0: spot.x - 0.5, x1: spot.x + 0.5, z0: 0.5, z1: spot.oche, h: RISER_H },
+    /** Podest von der Wand bis zur Abwurflinie: wer Pfeile holt, läuft darüber */
+    riser: { x0: spot.x - 0.5, x1: spot.x + 0.5, z0: 0, z1: spot.oche, h: RISER_H },
   }));
 }
 
