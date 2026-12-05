@@ -3,6 +3,7 @@ import { Inter, Oswald, Kaushan_Script } from "next/font/google";
 import "./globals.css";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { TabBar } from "@/components/TabBar";
+import { AlphaTracker } from "@/components/alpha/AlphaTracker";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const oswald = Oswald({ variable: "--font-oswald", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {children}
         <TabBar />
         <ServiceWorker />
+        <AlphaTracker />
       </body>
     </html>
   );

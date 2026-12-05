@@ -6,6 +6,7 @@ import {
   useAuth, validEmail, verifyCode, type Profile,
 } from "@/lib/cloud/auth";
 import { useHydrated, useStore } from "@/lib/store/store";
+import { supabase } from "@/lib/cloud/supabase";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import { playerHistory } from "@/lib/store/history";
 import { clampOffset, displaySize, loadImage, renderAvatar, type Crop } from "@/lib/cloud/avatar";
@@ -328,6 +329,7 @@ function SignedIn({ userId, email, recovery }: { userId: string; email: string; 
         )}
       </Card>
       {!recovery && <PasswordCard recovery={false} />}
+      <AlphaLinks />
       <Button className="w-full" onClick={() => signOut()}>Abmelden</Button>
     </div>
   );
@@ -412,6 +414,24 @@ function ProfileStats({ playerId }: { playerId: string | null }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">Alle Spiele auf diesem Gerät. Mit dem Abgleich zwischen Geräten (nächster Schritt) kommen die anderen dazu.</p>
+    </Card>
+  );
+}
+
+/** Links für die Testphase: installieren, Feedback und (nur für Admins) die Übersicht */
+function AlphaLinks() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    supabase()?.rpc("is_alpha_admin").then(({ data }) => setAdmin(data === true), () => {});
+  }, []);
+  return (
+    <Card>
+      <h2 className="font-display text-2xl uppercase">Alpha-Test</h2>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Button href="/feedback/?von=/account/">Feedback geben</Button>
+        <Button href="/install/">Als App installieren</Button>
+        {admin && <Button href="/alpha/" variant="primary" className="sm:col-span-2">Alpha-Übersicht (nur du)</Button>}
+      </div>
     </Card>
   );
 }

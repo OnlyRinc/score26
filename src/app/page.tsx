@@ -10,7 +10,8 @@ import { addDays, dayKey, isPlanDone, parseDay, planTitle, playerKeyOf, recommen
 import { TOPIC_LABEL, tipOfDay } from "@/lib/training/knowledge";
 import { Loading, Page, Wordmark, cx } from "@/components/ui";
 import { startHref, type Who } from "@/components/training/shared";
-import { IconArrow, IconBook, IconCalendar, IconCheck, IconFlame, IconPlay, IconTrash, IconTrophy, IconUser } from "@/components/icons";
+import { InstallBanner } from "@/components/alpha/InstallBanner";
+import { IconArrow, IconBook, IconCalendar, IconChat, IconCheck, IconFlame, IconPlay, IconTrash, IconTrophy, IconUser } from "@/components/icons";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -102,12 +103,17 @@ export default function Home() {
               <IconFlame className="h-5 w-5 text-pink" />{streak} {streak === 1 ? "Tag" : "Tage"}
             </div>
           )}
+          <Link href="/feedback/?von=/" aria-label="Feedback geben" title="Feedback geben" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-2 text-white/80 transition active:scale-90 active:border-pink">
+            <IconChat className="h-5 w-5" />
+          </Link>
           <Link href="/account/" aria-label="Mein Konto" title="Mein Konto" className={cx("grid h-10 w-10 place-items-center overflow-hidden rounded-full border bg-surface-2 text-white/80 transition active:scale-90 active:border-pink", avatar ? "border-pink/60 shadow-[0_0_14px_rgba(214,60,224,0.35)]" : "border-line")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <IconUser className="h-5 w-5" />}
           </Link>
         </div>
       </header>
+
+      <InstallBanner />
 
       {/* Bühne mit Logo und Dartscheibe */}
       <section className="hero rise relative mb-5 overflow-hidden rounded-[32px] border border-white/10 p-6 sm:p-8">
