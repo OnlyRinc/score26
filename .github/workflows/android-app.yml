@@ -1,0 +1,57 @@
+# Baut die Android-App (APK) in der Cloud.
+# - Bei jeder Änderung auf main: neue Version unter Releases → "Score26 Alpha (Android)".
+#   Direkter Download-Link für Kollegen:
+#   https://github.com/OnlyRinc/score26/releases/download/android-alpha/score26-alpha.apk
+# - Bei Pull Requests: nur bauen und zum Ansehen anhängen.
+# - Von Hand starten: GitHub → Actions → "Android-App bauen" → "Run workflow".
+name: Android-App bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "capacitor.config.ts", "package.json", ".github/workflows/android-app.yml"]
+  pull_request:
+    paths: ["android/**", "capacitor.config.ts", "package.json", ".github/workflows/android-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # Die App lädt die Live-Seite (siehe capacitor.config.ts). Der Web-Build dient nur als Rückfall.
+      - run: npm run build
+      - run: npx cap sync android
+      - name: APK bauen
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk score26-alpha.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: score26-alpha-apk
+          path: score26-alpha.apk
+      - name: Als Download veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-alpha
+          name: Score26 Alpha (Android)
+          prerelease: true
+          make_latest: false
+          body: |
+            Test-Version für Android. Auf dem Handy diesen Link öffnen, die Datei laden und installieren:
+            https://github.com/OnlyRinc/score26/releases/download/android-alpha/score26-alpha.apk
+            Android fragt beim ersten Mal, ob Chrome Apps installieren darf: erlauben.
+          files: score26-alpha.apk
