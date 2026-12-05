@@ -26,7 +26,7 @@ function limb(len: number, r: number, m: THREE.Material) {
 // ---------------- Dartpfeil ----------------
 const FW = 15; // Bildhöhe eines Flügels in Flight-Einheiten (etwas mehr als der breiteste Flügel)
 /** Bild für EINEN Flügel: u = entlang des Pfeils (0 hinten, 1 vorn), v = von der Mitte nach außen */
-function flightTexture(d: DartSetup, back = false) {
+function flightTexture(d: DartSetup, turned = false) {
   const c = document.createElement("canvas"); c.width = 256; c.height = 128;
   const ctx = c.getContext("2d")!;
   ctx.scale(256 / FLIGHT_LEN, 128 / FW); ctx.translate(0, FW); // y = -außen, wie bei flightPath(top)
@@ -38,8 +38,8 @@ function flightTexture(d: DartSetup, back = false) {
   if (d.flightDesign === "flame") ctx.fill(new Path2D("M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 Z"));
   if (d.flightDesign === "target") { ctx.lineWidth = 2; [12, 8, 4].forEach((r, i) => { ctx.strokeStyle = i % 2 ? "#fff" : d.flightColor2; ctx.beginPath(); ctx.arc(11, -6, r, 0, Math.PI * 2); ctx.stroke(); }); }
   if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, FLIGHT_LEN, 1.6); ctx.font = "6.6px 'Kaushan Script', cursive"; ctx.textAlign = "center";
-    // Rückseite: Schrift an der Stelle spiegeln, damit sie auch von der anderen Seite richtig herum steht
-    if (back) { ctx.save(); ctx.translate(0, -6.6); ctx.scale(1, -1); ctx.fillText("26", 9.6, 2.6); ctx.restore(); } else ctx.fillText("26", 9.6, -4); }
+    // gegenüberliegende Flügel: Schrift gespiegelt, damit sie wie beim echten Flight oben und unten lesbar ist
+    if (turned) { ctx.save(); ctx.translate(9.6, -6.6); ctx.scale(1, -1); ctx.fillText("26", 0, 2.6); ctx.restore(); } else ctx.fillText("26", 9.6, -4); }
   ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 0.5; ctx.stroke(p);
   return tex(c);
 }
@@ -51,10 +51,9 @@ function buildFlight(d: DartSetup, y0: number) {
   const geo = new THREE.ShapeGeometry(shape);
   const P = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < P.count; i++) uv.setXY(i, (P.getY(i) - y0) / k / FLIGHT_LEN, P.getX(i) / k / FW);
-  const front = new THREE.MeshStandardMaterial({ map: flightTexture(d), side: THREE.FrontSide, roughness: 0.5 });
-  const backM = new THREE.MeshStandardMaterial({ map: flightTexture(d, true), side: THREE.BackSide, roughness: 0.5 });
+  const mats = [false, true].map((t) => new THREE.MeshStandardMaterial({ map: flightTexture(d, t), side: THREE.DoubleSide, roughness: 0.5 }));
   const g = new THREE.Group();
-  for (let i = 0; i < 4; i++) for (const m of [front, backM]) { const w = new THREE.Mesh(geo, m); w.rotation.y = (i * Math.PI) / 2; w.castShadow = true; g.add(w); }
+  for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(geo, mats[i < 2 ? 1 : 0]); w.rotation.y = (i * Math.PI) / 2; w.castShadow = true; g.add(w); }
   return g;
 }
 
