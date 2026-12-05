@@ -105,8 +105,8 @@ export default function InstallPage() {
         <h2 className="font-display text-2xl uppercase">Du testest die Alpha</h2>
         <p className="mt-2 text-white/80">
           Score26 ist noch in Arbeit. Wenn etwas hakt oder dir eine Idee kommt, tippe auf der Startseite auf die
-          Sprechblase und schreib es kurz. Die App merkt sich außerdem anonym, welche Bereiche du nutzt
-          (z. B. „Training gestartet“), damit wir sehen, was gebraucht wird. Würfe, Namen oder Orte werden dafür nicht gesendet.
+          Sprechblase und schreib es kurz. Die App merkt sich außerdem, welche Bereiche du nutzt
+          (z. B. „Training gestartet“), damit wir sehen, was gebraucht wird. Bist du angemeldet, gehört das zu deinem Konto, sonst nur zu einer zufälligen Geräte-Nummer. Würfe und Orte werden dafür nicht gesendet.
         </p>
       </Card>
     </Page>
