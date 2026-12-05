@@ -6,6 +6,7 @@ import { isStandalone, platform, track, type Platform } from "@/lib/alpha/track"
 import { promptInstall, useCanPromptInstall } from "@/lib/alpha/install";
 
 const APP_URL = "https://score26-six.vercel.app/";
+const APK_URL = "https://github.com/OnlyRinc/score26/releases/download/android-alpha/score26-alpha.apk";
 
 // Kleine Symbole, so wie sie im Browser aussehen
 const ShareIcon = () => (
@@ -90,6 +91,11 @@ export default function InstallPage() {
             <Step n={3}>Tippe auf <b>App installieren</b> (oder <b>Zum Startbildschirm hinzufügen</b>).</Step>
             <Step n={4}>Mit <b>Installieren</b> bestätigen. Score26 liegt jetzt bei deinen Apps.</Step>
           </ol>
+          {!installed && <div className="mt-6 rounded-2xl border border-line bg-surface-2 p-4">
+            <div className="font-semibold">Lieber als richtige App-Datei?</div>
+            <p className="mt-1 text-sm text-white/70">Die Test-App für Android kannst du auch direkt laden. Android fragt beim ersten Mal, ob Chrome Apps installieren darf: einfach erlauben.</p>
+            <Button className="mt-3 w-full" href={APK_URL}>Android-App laden (APK)</Button>
+          </div>}
         </Card>
       )}
 

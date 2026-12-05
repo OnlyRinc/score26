@@ -54,7 +54,7 @@ export function isStandalone(): boolean {
   if (!isBrowser()) return false;
   const nav = navigator as Navigator & { standalone?: boolean };
   const w = window as Window & { Capacitor?: { isNativePlatform?: () => boolean } };
-  return !!nav.standalone || window.matchMedia?.("(display-mode: standalone)").matches || !!w.Capacitor?.isNativePlatform?.();
+  return !!nav.standalone || /Score26App/.test(navigator.userAgent) || window.matchMedia?.("(display-mode: standalone)").matches || !!w.Capacitor?.isNativePlatform?.();
 }
 
 function readQueue(): QueuedEvent[] {
