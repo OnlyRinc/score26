@@ -6,6 +6,7 @@ import type { MatchSetup, Visit } from "@/lib/game";
 import { DEFAULT_TIEBREAKERS } from "@/lib/tournament";
 import type { FixtureResult, PlanItem, Player, Settings, StoredMatch, Tournament, TrainingSession } from "./types";
 import type { TrainingEvent, TrainingSettings } from "@/lib/training/training";
+import { track } from "@/lib/alpha/track";
 
 export interface AppState {
   players: Record<string, Player>;
@@ -48,7 +49,7 @@ export const defaultRules = { startScore: 501, inRule: "straight" as const, outR
 
 export const useStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       players: {},
       matches: {},
       tournaments: {},
@@ -76,6 +77,7 @@ export const useStore = create<AppState>()(
         const id = nanoid(10);
         const now = Date.now();
         set((s) => ({ matches: { ...s.matches, [id]: { id, setup, visits: [], createdAt: now, updatedAt: now, ...extra } } }));
+        track("match_start", { players: setup.players.length, tournament: !!extra?.tournamentId });
         return id;
       },
       addVisit(matchId, v) {
@@ -93,6 +95,8 @@ export const useStore = create<AppState>()(
         });
       },
       finishMatch(matchId) {
+        const fm = get().matches[matchId];
+        if (fm && !fm.finishedAt) track("match_finish", { visits: fm.visits.length, tournament: !!fm.tournamentId });
         set((s) => {
           const m = s.matches[matchId];
           if (!m) return s;
@@ -125,6 +129,7 @@ export const useStore = create<AppState>()(
           createdAt: Date.now(),
         };
         set((s) => ({ tournaments: { ...s.tournaments, [id]: t } }));
+        track("tournament_create");
         return id;
       },
       updateTournament(id, patch) {
@@ -159,6 +164,7 @@ export const useStore = create<AppState>()(
       createTraining(settings, playerId, playerName) {
         const id = nanoid(10);
         set((s) => ({ trainings: { ...s.trainings, [id]: { id, settings, playerId, playerName, events: [], createdAt: Date.now() } } }));
+        track("training_start", { mode: settings.game });
         return id;
       },
       addTrainingEvent(id, e) {
@@ -176,6 +182,8 @@ export const useStore = create<AppState>()(
         });
       },
       finishTraining(id) {
+        const ft = get().trainings[id];
+        if (ft && !ft.finishedAt) track("training_finish", { mode: ft.settings.game, minutes: Math.max(1, Math.round((Date.now() - ft.createdAt) / 60000)) });
         set((s) => {
           const t = s.trainings[id];
           if (!t) return s;
