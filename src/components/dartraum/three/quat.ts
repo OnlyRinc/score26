@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { HAIR_COLORS, PANTS, SHOES, SKIN_TONES, type Look } from "@/lib/dartraum/catalog";
 import { jerseyWrap } from "./clothes";
-import { hatLine } from "./qacc";
+import { hatLine, skull } from "./qacc";
 
 /** Knochennamen des Pakets (nach dem Laden ohne Punkt, z. B. "UpperArmL") auf Mixamo-Namen umstellen, damit Animationen und Wurfhaltung passen */
 const BONES: Record<string, string> = {
@@ -295,11 +295,11 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   if (look.hair !== "bald" && hairHead) {
     for (const m of show(hairHead, P[hairHead]?.hair, hair)) {
       hairMeshes.push(m);
-      const split = P[hairHead]?.split, cut = hatBottom < Infinity;
-      if (split || cut) {
-        const geo = subset(m.geometry, (geo) => toBindFn(m, skinMesh, geo), (a, b, c) => !(split && isBeard(a, b, c)) && !(cut && (a.y + b.y + c.y) / 3 > hatBottom));
-        m.geometry = track(geo);
-      }
+      const split = P[hairHead]?.split;
+      if (split) m.geometry = track(subset(m.geometry, (geo) => toBindFn(m, skinMesh, geo), (a, b, c) => !isBeard(a, b, c)));
+      // Unter einer Kopfbedeckung: Haare oberhalb der Kante nicht abschneiden (das gab Lücken und kahle Stellen),
+      // sondern an den Schädel drücken, damit sie in der Mütze verschwinden und darunter nahtlos weiterlaufen
+      if (hatBottom < Infinity) tuckHair(m, skinMesh, skull({ eye, top: sb.max.y, center, size, pts: skinFull ?? bindPts(skinMesh) } as QuatHead), hatBottom, hatHead ? 1.04 : 1.0, track);
     }
   }
   // Krone sitzt oben auf den Haaren: so weit anheben, dass sie nicht in der Frisur verschwindet
@@ -365,4 +365,24 @@ function concat(list: Float32Array[]) {
   const out = new Float32Array(list.reduce((n, a) => n + a.length, 0)); let o = 0;
   for (const a of list) { out.set(a, o); o += a.length; }
   return out;
+}
+
+/** Haare über der Hutkante an den Schädel drücken (Ellipsoid mal k), weich ausgeblendet nach unten */
+function tuckHair(m: THREE.SkinnedMesh, skin: THREE.SkinnedMesh, sk: ReturnType<typeof skull>, line: number, k: number, track: <T extends { dispose: () => void }>(x: T) => T) {
+  const geo = track(m.geometry.clone()), src = m.geometry.getAttribute("position"), M = toBindFn(m, skin);
+  const arr = new Float32Array(src.count * 3), v = new THREE.Vector3(), inv = new THREE.Matrix4();
+  const y0 = line - sk.H * 0.14, y1 = line + sk.H * 0.02;
+  for (let i = 0; i < src.count; i++) {
+    const Mi = M(i); v.fromBufferAttribute(src, i).applyMatrix4(Mi);
+    const t = Math.min(1, Math.max(0, (v.y - y0) / (y1 - y0))), w = t * t * (3 - 2 * t);
+    if (w > 0) {
+      const dx = v.x - sk.c.x, dy = Math.max(0, v.y - sk.c.y), dz = v.z - sk.c.z;
+      const rho = Math.sqrt((dx / sk.r.x) ** 2 + (dy / sk.r.y) ** 2 + (dz / sk.r.z) ** 2) / k;
+      if (rho > 1) { const f = 1 - w + w / rho; v.x = sk.c.x + dx * f; v.z = sk.c.z + dz * f; if (v.y > sk.c.y) v.y = sk.c.y + dy * f; }
+    }
+    inv.copy(Mi).invert(); v.applyMatrix4(inv);
+    arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
+  }
+  geo.setAttribute("position", new THREE.BufferAttribute(arr, 3)); geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere();
+  m.geometry = geo;
 }
