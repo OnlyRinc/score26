@@ -10,7 +10,16 @@ import { addDays, dayKey, isPlanDone, parseDay, planTitle, playerKeyOf, recommen
 import { TOPIC_LABEL, tipOfDay } from "@/lib/training/knowledge";
 import { Loading, Page, Wordmark, cx } from "@/components/ui";
 import { startHref, type Who } from "@/components/training/shared";
+import { ArtFriends, ArtPlay, ArtPlayers, ArtTournament, ArtTraining } from "@/components/art";
 import { IconArrow, IconBook, IconCalendar, IconCheck, IconFlame, IconPlay, IconTrash, IconTrophy, IconUser } from "@/components/icons";
+
+const AREAS = [
+  { href: "/play/", title: "Spielen", sub: "Match zählen", Art: ArtPlay, glow: "bg-pink/25" },
+  { href: "/training/", title: "Training", sub: "Üben mit Plan", Art: ArtTraining, glow: "bg-cyan/20", training: true },
+  { href: "/tournaments/", title: "Turniere", sub: "Gruppen und KO", Art: ArtTournament, glow: "bg-[#e8c25a]/20" },
+  { href: "/players/", title: "Spieler", sub: "Am Board", Art: ArtPlayers, glow: "bg-pink/20" },
+  { href: "/friends/", title: "Freunde", sub: "Online verbunden", Art: ArtFriends, glow: "bg-cyan/20", wide: true },
+];
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -114,7 +123,8 @@ export default function Home() {
         <Board className="spin-slow pointer-events-none absolute -right-24 top-1/2 h-[26rem] w-[26rem] -translate-y-1/2 opacity-45 sm:-right-16 sm:h-[34rem] sm:w-[34rem]" />
         <div className="relative max-w-md">
           <Wordmark className="neon-flicker block text-7xl drop-shadow-[0_0_30px_rgba(214,60,224,0.35)] sm:text-8xl" />
-          <p className="mt-2 font-display text-base uppercase tracking-[0.4em] text-white/70">Dart Counter</p>
+          <p className="mt-2 font-display text-base uppercase tracking-[0.4em] text-white/70">Dein Dart-Club</p>
+          <p className="mt-1 text-sm text-white/50">Zählen · Trainieren · Turniere · Freunde</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/play/" className="btn-primary shine inline-flex items-center gap-2 rounded-2xl px-6 py-4 text-lg font-semibold text-white transition active:scale-95">
               <IconPlay className="h-5 w-5" /> Neues Spiel
@@ -131,6 +141,19 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Bereiche mit Grafiken */}
+      <nav aria-label="Bereiche" className="stagger mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {AREAS.map((a) => (
+          <Link key={a.href} href={a.href} onClick={a.training ? () => openTrainingTab("today") : undefined}
+            className={cx("tile panel group relative flex flex-col items-center overflow-hidden rounded-[26px] px-3 pb-4 pt-3 text-center", a.wide && "col-span-2 sm:col-span-1")}>
+            <div className={cx("pointer-events-none absolute -top-10 h-32 w-32 rounded-full blur-3xl", a.glow)} />
+            <a.Art className="relative h-24 w-24 transition duration-300 group-hover:-translate-y-1 group-hover:scale-105 sm:h-28 sm:w-28" />
+            <div className="relative mt-1 font-display text-xl font-semibold uppercase leading-tight">{a.title}</div>
+            <div className="relative text-xs text-muted">{a.sub}</div>
+          </Link>
+        ))}
+      </nav>
 
       <div className="stagger grid gap-5 md:grid-cols-5">
         {/* Heute */}

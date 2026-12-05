@@ -6,14 +6,14 @@ import { IconBolt, IconHome, IconTarget, IconTrophy, IconUsers } from "@/compone
 
 // Untere Navigationsleiste wie in einer App. Nur auf den Hauptseiten,
 // nicht während eines Spiels oder Trainings (dort zählt jeder Platz).
-const MAIN = ["/", "/training", "/tournaments", "/players"];
+const MAIN = ["/", "/training", "/tournaments", "/players", "/friends"];
 
 const ITEMS = [
-  { href: "/", label: "Start", Icon: IconHome },
-  { href: "/training/", label: "Training", Icon: IconBolt },
-  { href: "/play/", label: "Spielen", Icon: IconTarget, center: true },
-  { href: "/tournaments/", label: "Turniere", Icon: IconTrophy },
-  { href: "/players/", label: "Spieler", Icon: IconUsers },
+  { href: "/", label: "Start", Icon: IconHome, also: [] as string[] },
+  { href: "/training/", label: "Training", Icon: IconBolt, also: [] as string[] },
+  { href: "/play/", label: "Spielen", Icon: IconTarget, center: true, also: [] as string[] },
+  { href: "/tournaments/", label: "Turniere", Icon: IconTrophy, also: [] as string[] },
+  { href: "/friends/", label: "Freunde", Icon: IconUsers, also: ["/players"] },
 ];
 
 const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -27,8 +27,8 @@ export function TabBar() {
       <div aria-hidden className="h-28" />
       <nav className="tabbar fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 print:hidden" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
         <div className="flex w-full max-w-xl items-end justify-between gap-1 rounded-[28px] border border-white/10 bg-surface/80 px-2 py-2 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl">
-          {ITEMS.map(({ href, label, Icon, center }) => {
-            const active = norm(href) === path;
+          {ITEMS.map(({ href, label, Icon, center, also }) => {
+            const active = norm(href) === path || also.includes(path);
             if (center) {
               return (
                 <Link key={href} href={href} className="group -mt-7 flex flex-1 flex-col items-center gap-1">
