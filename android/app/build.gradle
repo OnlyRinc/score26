@@ -14,7 +14,7 @@ android {
         applicationId "app.score26.dart"
         minSdkVersion rootProject.ext.minSdkVersion
         // Jede Cloud-Version bekommt eine höhere Nummer, damit sich die App aktualisieren lässt
-        versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         versionName "0.2.0-alpha"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
