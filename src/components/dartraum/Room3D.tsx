@@ -24,19 +24,36 @@ const TEST_AVERAGE = 65;
 
 /** Wurfplatz vor einem Board: vorderer Fuß knapp hinter der Abwurflinie (die Quaternius-Figur macht einen kürzeren Schritt) */
 const standAt = (b: BoardSpot): [number, number] => [b.x + 0.08, b.oche + (STYLE === "q" ? 0.38 : 0.32)];
-/** Hier wartet der Gegner, während der andere wirft: schräg hinter dem Werfer */
-const waitAt = (b: BoardSpot, k: number): [number, number] => [b.x + (k % 2 ? -0.62 : 0.62), b.oche + 0.88];
+/** Seite, auf der man nach dem Pfeileholen weggeht: die Seite der Wurfhand (Rechtswerfer zieht mit links und geht nach rechts weg).
+ *  Blickt die Figur zum Board, liegt ihre rechte Seite bei +x. */
+const sideOf = (look: Look) => (look.hand === "l" ? -1 : 1);
+/** Seitlicher Rückweg neben der Wurfbahn (innerhalb der freien Zone von ±0,9 m) */
+const SIDE_LANE = 0.8;
+/** Hier wartet der Gegner, während der andere wirft: hinter der Oche, auf der eigenen Rückweg-Seite */
+const waitAt = (b: BoardSpot, side: number): [number, number] => [b.x + side * 0.85, b.oche + 1.1];
 
-/** Eine Aufnahme: zur Oche, 3 Pfeile, Pfeile holen. Mit Pause vorher (nach einem gewonnenen Leg) oder Pfeile holen zuerst. */
-function plan(b: BoardSpot, pause: (t: Task[]) => void, collectFirst: boolean, doPause: boolean): Task[] {
+/** Eine Aufnahme: zur Oche, 3 Pfeile, Pfeile holen. Mit Pause vorher (nach einem gewonnenen Leg) oder Pfeile holen zuerst.
+ *  Nach dem Pfeileholen geht die Figur zur Seite weg (side), läuft neben der Wurfbahn zurück und stellt sich hinten an,
+ *  damit der Gegner gleichzeitig gerade zur Oche gehen kann, ohne dass sich die beiden in die Quere kommen. */
+function plan(b: BoardSpot, side: number, at: [number, number], W: number, pause: (t: Task[]) => void, collectFirst: boolean, doPause: boolean): Task[] {
   const t: Task[] = [];
   const go = (x: number, z: number) => t.push({ kind: "walk", to: [NaN, z] }, { kind: "walk", to: [x, z] });
-  const collect = () => t.push({ kind: "walk", to: [b.x, b.face + (STYLE === "q" ? 0.22 : 0.56)] }, { kind: "collect", dur: 1.2, face: FACE.board }, { kind: "walk", to: [b.x, b.oche - 0.55] });
+  const laneX = Math.max(0.4, Math.min(W - 0.4, b.x + side * SIDE_LANE));
+  const collect = () => t.push(
+    { kind: "walk", to: [b.x, b.face + (STYLE === "q" ? 0.22 : 0.56)] },
+    { kind: "collect", dur: 1.2, face: FACE.board },
+    // zur Seite weg, an der Seite zurück, hinten anstellen
+    { kind: "walk", to: [laneX, b.face + 0.7] },
+    { kind: "walk", to: [laneX, b.oche + 1.0] },
+  );
   if (collectFirst) { collect(); return t; }
   if (doPause) pause(t);
   const st = standAt(b);
-  // von hinten auf den Wurfplatz zugehen, damit die letzten Schritte schon Richtung Board zeigen
-  go(st[0], st[1] + 0.7);
+  // von hinten auf den Wurfplatz zugehen, damit die letzten Schritte schon Richtung Board zeigen;
+  // wer schon direkt hinter der Oche wartet, geht auf kurzem Weg nach vorn
+  const near = !doPause && Math.abs(at[0] - b.x) < 1.1 && at[1] > b.oche - 0.2 && at[1] < b.oche + 1.6;
+  if (near) t.push({ kind: "walk", to: [st[0], st[1] + 0.45] });
+  else go(st[0], st[1] + 0.7);
   t.push({ kind: "walk", to: [st[0], st[1]] });
   t.push({ kind: "throw", dur: 3 * 1.2 + 0.4, face: FACE.board });
   collect();
@@ -252,12 +269,14 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
       if (g.turn === slot) {
         const leg = g.legs[slot];
         const pause = a.sim.pause; a.sim.pause = false;
-        return plan(b, (tt) => breakTasks(tt, a, items), g.stuck.length > 0 || leg.visit.length > 0, pause);
+        return plan(b, sideOf(a.look), [a.sim.x, a.sim.z], ctl.current.W, (tt) => breakTasks(tt, a, items), g.stuck.length > 0 || leg.visit.length > 0, pause);
       }
       if (a.sim.pause) { a.sim.pause = false; breakTasks(t, a, items); return t; }
       // warten, bis man dran ist
-      const [wx, wz] = waitAt(b, slot);
-      if (Math.hypot(a.sim.x - wx, a.sim.z - wz) > 0.05) t.push({ kind: "walk", to: [NaN, wz] }, { kind: "walk", to: [wx, wz] });
+      const [wx, wz] = waitAt(b, sideOf(a.look));
+      const dWait = Math.hypot(a.sim.x - wx, a.sim.z - wz);
+      // vom seitlichen Rückweg aus direkt hinstellen, sonst erst in die Tiefe, dann zur Seite
+      if (dWait > 0.05) t.push(...(dWait < 0.9 ? [] : [{ kind: "walk", to: [NaN, wz] } as Task]), { kind: "walk", to: [wx, wz] });
       t.push({ kind: "stand", dur: 0.8, face: Math.atan2(b.x - wx, b.face - wz) });
       return t;
     };
