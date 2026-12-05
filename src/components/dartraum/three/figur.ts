@@ -122,8 +122,10 @@ type Shape = Record<string, number>;
 const BUILD_SHAPE: Record<string, Shape> = {
   slim: { Arm: 0.68, ForeArm: 0.72, Shoulder: 0.75, Spine: 0.72, Spine1: 0.72, Spine2: 0.75, Hips: 0.78, UpLeg: 0.7, Leg: 0.74, Neck: 0.85 },
   normal: {},
-  athletic: { Arm: 1.6, ForeArm: 1.4, Shoulder: 1.5, Spine: 1.05, Spine1: 1.3, Spine2: 1.5, Hips: 1.0, UpLeg: 1.3, Leg: 1.25, Neck: 1.35 },
-  heavy: { Arm: 1.45, ForeArm: 1.25, Shoulder: 1.25, Spine: 1.6, Spine1: 1.55, Spine2: 1.45, Hips: 1.5, UpLeg: 1.5, Leg: 1.25, Neck: 1.35, belly: 0.22 },
+  // leicht muskulös: etwas kräftigere Arme und Brust, schmale Taille, Beine nur wenig stärker (kein Bodybuilder)
+  athletic: { Arm: 1.2, ForeArm: 1.12, Shoulder: 1.18, Spine: 0.97, Spine1: 1.06, Spine2: 1.2, Hips: 0.98, UpLeg: 1.07, Leg: 1.07, Neck: 1.1 },
+  // kräftig: das Gewicht sitzt vor allem am Bauch und Oberkörper, Oberschenkel nur etwas dicker
+  heavy: { Arm: 1.32, ForeArm: 1.16, Shoulder: 1.18, Spine: 1.62, Spine1: 1.55, Spine2: 1.36, Hips: 1.28, UpLeg: 1.15, Leg: 1.06, Neck: 1.28, belly: 0.3 },
 };
 /** Arme etwas abspreizen, damit die Hände nicht im Körper stecken */
 const ARM_OUT: Record<string, number> = { slim: 0, normal: 0, athletic: 0.09, heavy: 0.17 };

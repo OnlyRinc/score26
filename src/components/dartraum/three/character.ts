@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { BARREL_FINISH, HAIR_COLORS, PANTS, SHAFT_LENGTHS, SHOES, SKIN_TONES, type DartSetup, type Look } from "@/lib/dartraum/catalog";
-import { flightPath, profile } from "../Dart";
+import { FLIGHT_LEN, flightOutline, flightPath, profile } from "../Dart";
 import { jerseyTextures, shade, tex } from "./textures";
 
 export type Pose3D = "stand" | "walk" | "throw" | "collect" | "sit" | "drink" | "desk" | "wave";
@@ -24,27 +24,38 @@ function limb(len: number, r: number, m: THREE.Material) {
 }
 
 // ---------------- Dartpfeil ----------------
-function flightTexture(d: DartSetup) {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+const FW = 15; // Bildhöhe eines Flügels in Flight-Einheiten (etwas mehr als der breiteste Flügel)
+/** Bild für EINEN Flügel: u = entlang des Pfeils (0 hinten, 1 vorn), v = von der Mitte nach außen */
+function flightTexture(d: DartSetup, back = false) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
   const ctx = c.getContext("2d")!;
-  ctx.scale(256 / 30, 256 / 36); ctx.translate(0, 18);
-  const p = new Path2D(flightPath(d.flight, 30, true));
-  ctx.fillStyle = d.flightColor; ctx.fill(p);
-  ctx.save(); ctx.clip(p);
+  ctx.scale(256 / FLIGHT_LEN, 128 / FW); ctx.translate(0, FW); // y = -außen, wie bei flightPath(top)
+  const p = new Path2D(flightPath(d.flight, FLIGHT_LEN, true));
+  ctx.fillStyle = d.flightColor; ctx.fillRect(0, -FW, FLIGHT_LEN, FW);
   ctx.fillStyle = d.flightColor2;
-  if (d.flightDesign === "split") ctx.fillRect(0, -9, 30, 9);
-  if (d.flightDesign === "stripe") { ctx.fillRect(9, -18, 5, 18); ctx.fillStyle = "#fff"; ctx.fillRect(16, -18, 2, 18); }
+  if (d.flightDesign === "split") ctx.fillRect(0, -FW / 2, FLIGHT_LEN, FW / 2);
+  if (d.flightDesign === "stripe") { ctx.fillRect(9, -FW, 5, FW); ctx.fillStyle = "#fff"; ctx.fillRect(16, -FW, 2, FW); }
   if (d.flightDesign === "flame") ctx.fill(new Path2D("M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 Z"));
   if (d.flightDesign === "target") { ctx.lineWidth = 2; [12, 8, 4].forEach((r, i) => { ctx.strokeStyle = i % 2 ? "#fff" : d.flightColor2; ctx.beginPath(); ctx.arc(11, -6, r, 0, Math.PI * 2); ctx.stroke(); }); }
-  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, 30, 1.6); ctx.font = "9px 'Kaushan Script', cursive"; ctx.textAlign = "center"; ctx.fillText("26", 9, -6); }
-  ctx.restore();
-  ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 0.6; ctx.stroke(p);
-  // Spiegeln für die untere Hälfte
-  const out = document.createElement("canvas"); out.width = 256; out.height = 512;
-  const o = out.getContext("2d")!;
-  o.drawImage(c, 0, 0, 256, 256); o.save(); o.translate(0, 512); o.scale(1, -1); o.drawImage(c, 0, 0, 256, 256); o.restore();
-  const t = tex(out);
-  return t;
+  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, FLIGHT_LEN, 1.6); ctx.font = "8px 'Kaushan Script', cursive"; ctx.textAlign = "center";
+    // Rückseite: Schrift an der Stelle spiegeln, damit sie auch von der anderen Seite richtig herum steht
+    if (back) { ctx.save(); ctx.translate(0, -8.5); ctx.scale(1, -1); ctx.fillText("26", 9, 3); ctx.restore(); } else ctx.fillText("26", 9, -5.5); }
+  ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 0.5; ctx.stroke(p);
+  return tex(c);
+}
+
+/** Echter Flight: vier flache Flügel im Kreuz, jeder mit dem Umriss aus flightOutline (Länge 37 mm) */
+function buildFlight(d: DartSetup, y0: number) {
+  const k = 0.00125; // Meter pro Flight-Einheit
+  const shape = new THREE.Shape(flightOutline(d.flight).map(([x, y]) => new THREE.Vector2(y * k, y0 + x * k)));
+  const geo = new THREE.ShapeGeometry(shape);
+  const P = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < P.count; i++) uv.setXY(i, (P.getY(i) - y0) / k / FLIGHT_LEN, P.getX(i) / k / FW);
+  const front = new THREE.MeshStandardMaterial({ map: flightTexture(d), side: THREE.FrontSide, roughness: 0.5 });
+  const backM = new THREE.MeshStandardMaterial({ map: flightTexture(d, true), side: THREE.BackSide, roughness: 0.5 });
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) for (const m of [front, backM]) { const w = new THREE.Mesh(geo, m); w.rotation.y = (i * Math.PI) / 2; w.castShadow = true; g.add(w); }
+  return g;
 }
 
 /** Dart entlang +y (Spitze oben), Gesamtlänge etwa 0.16 m * scale */
@@ -62,17 +73,7 @@ export function buildDart(d: DartSetup, scale = 1) {
   if (d.grip !== "smooth") for (let i = 0; i < 6; i++) { const ring = mesh(new THREE.TorusGeometry(0.0058, 0.0009, 6, 20), mat(fin.dark, { metalness: 0.8, roughness: 0.4 }), 0, barrelY + barrelLen * (0.25 + i * 0.08), 0); ring.rotation.x = Math.PI / 2; g.add(ring); }
   const shaft = mesh(new THREE.CylinderGeometry(0.0035, 0.003, shaftLen, 12), mat(d.shaftColor, { roughness: 0.4 }), 0, shaftY + shaftLen / 2, 0);
   const point = mesh(new THREE.ConeGeometry(0.0022, 0.032, 10), mat("#e8ebf0", { metalness: 0.9, roughness: 0.2 }), 0, barrelY + barrelLen + 0.016, 0);
-  const ft = flightTexture(d);
-  const fm = new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, alphaTest: 0.5, transparent: false, roughness: 0.5 });
-  for (const rot of [0, Math.PI / 2]) {
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.036), fm);
-    pl.rotation.z = Math.PI / 2; // Länge entlang y
-    pl.rotation.y = rot;
-    const holder = new THREE.Group(); holder.add(pl); holder.rotation.y = rot; pl.rotation.y = 0;
-    pl.position.y = flightY + 0.034;
-    pl.castShadow = true;
-    g.add(holder);
-  }
+  g.add(buildFlight(d, flightY));
   g.add(barrel, shaft, point);
   g.scale.setScalar(scale);
   return g;

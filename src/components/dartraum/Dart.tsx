@@ -20,26 +20,49 @@ export function profile(shape: DartSetup["barrel"], t: number): number {
   return r;
 }
 
-export function flightPath(shape: DartSetup["flight"], len: number, top: boolean): string {
-  const s = top ? -1 : 1;
-  const y = (v: number) => (s * v).toFixed(2);
-  const L = len;
+/** Länge eines Flights in Bild-Einheiten (1 Einheit = 1,25 mm, ein Standard-Flight ist etwa 37 mm lang) */
+export const FLIGHT_LEN = 30;
+
+/**
+ * Umriss EINES Flügels, wie man ihn flach von der Seite sieht. x = 0 ist die Hinterkante, x = FLIGHT_LEN die Spitze vorn
+ * am Schaft; y ist der Abstand von der Mitte (Schaft) nach außen. Wie bei echten Flights: vorn schmal am Schaft,
+ * nach hinten breiter, die Hinterkante ist eine gerade Linie quer zum Pfeil (keine nach hinten ausgezogene Spitze).
+ */
+export function flightOutline(shape: DartSetup["flight"]): [number, number][] {
+  const L = FLIGHT_LEN, r0 = 1.2; // r0: Breite direkt am Schaft
+  const pts: [number, number][] = [];
+  // Vorderkante als Kurve: von vorn (x = L) nach hinten bis zur breitesten Stelle xm, Breite W, Form p (1 = gerade Linie)
+  const lead = (W: number, xm: number, p: number, n = 16) => {
+    for (let i = 0; i <= n; i++) { const t = i / n, x = L - t * (L - xm); pts.push([x, r0 + (W - r0) * (1 - Math.pow(1 - t, p))]); }
+  };
+  // abgerundete hintere Ecke und gerade Hinterkante zurück zum Schaft
+  const back = (W: number, rad = 1) => { pts.push([rad * 0.3, W - rad * 0.3], [0, W - rad], [0, r0]); };
   switch (shape) {
-    // Echte Flights: vorne schmal am Schaft, die Vorderkante läuft lang und leicht geschwungen nach außen
-    // bis zu einer spitzen hinteren Ecke, die Hinterkante geht fast gerade zurück zum Schaft
-    case "slim": return `M${L} ${y(1.5)} C${L - 5} ${y(4.5)} ${L - 16} ${y(9)} 0.6 ${y(11)} C1.6 ${y(8)} 1.6 ${y(4.5)} 1.2 ${y(1.5)} Z`;
-    case "kite": return `M${L} ${y(1.5)} L${L - 20} ${y(15)} L2 ${y(6)} L0 ${y(1.5)} Z`;
-    case "pear": return `M${L} ${y(1.5)} C${L - 4} ${y(6)} ${L - 10} ${y(16)} ${L - 18} ${y(16)} C${L - 24} ${y(16)} 3 ${y(13)} 1 ${y(9)} L0 ${y(1.5)} Z`;
-    case "shape": return `M${L} ${y(1.5)} C${L - 3} ${y(6.5)} ${L - 13} ${y(14)} 0 ${y(18)} L4.5 ${y(1.5)} Z`;
-    default: return `M${L} ${y(1.5)} C${L - 4} ${y(6.5)} ${L - 14} ${y(14)} 0 ${y(17)} C1.8 ${y(12)} 1.8 ${y(6)} 1.2 ${y(1.5)} Z`;
+    case "slim": lead(10.5, 4, 1.9); pts.push([0.8, 10.5]); back(10.5, 0.8); break;
+    case "kite": { // gerade Vorderkante bis zur Ecke, dann schräg nach innen zur kurzen Hinterkante
+      pts.push([L, r0], [11, 13.5], [0, 9.5], [0, r0]); break;
+    }
+    case "pear": { // rundlich: Vorderkante stark gewölbt, breiteste Stelle in der Mitte, hinten wieder etwas schmaler
+      lead(13.5, 12, 2.4); for (let i = 1; i <= 6; i++) { const t = i / 6; pts.push([12 * (1 - t), 13.5 - 2.5 * t * t]); } pts.push([0, r0]); break;
+    }
+    case "shape": { // kantig: gerade Vorderkante, außen ein Stück gerade, scharfe Ecke hinten
+      pts.push([L, r0], [9, 14]); pts.push([0, 14], [0, r0]); break;
+    }
+    default: lead(14, 3, 1.7); pts.push([1, 14]); back(14); // Standard: groß, fast quadratisch, Vorderkante gewölbt
   }
+  return pts;
+}
+
+export function flightPath(shape: DartSetup["flight"], len: number, top: boolean): string {
+  const s = top ? -1 : 1, k = len / FLIGHT_LEN;
+  return "M" + flightOutline(shape).map(([x, y]) => `${(x * k).toFixed(2)} ${(s * y * k).toFixed(2)}`).join(" L") + " Z";
 }
 
 /** Dart in lokalen Einheiten (ca. 110 lang, 34 hoch). uid für eindeutige Verläufe. */
 export function Dart({ setup, uid }: { setup: DartSetup; uid: string }) {
   const fin = BARREL_FINISH.find((f) => f.id === setup.finish) ?? BARREL_FINISH[0];
   const shaftLen = 20 * (SHAFT_LENGTHS.find((s) => s.id === setup.shaft)?.len ?? 1);
-  const flightLen = 30;
+  const flightLen = FLIGHT_LEN;
   const barrelLen = setup.barrel === "bomb" ? 30 : 38;
   const x0 = flightLen - 4, xShaftEnd = x0 + shaftLen, xBarrelEnd = xShaftEnd + barrelLen;
   const pointLen = 24;
