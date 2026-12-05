@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { HAIR_COLORS, PANTS, SHOES, SKIN_TONES, type Look } from "@/lib/dartraum/catalog";
 import { jerseyWrap } from "./clothes";
+import { hatLine } from "./qacc";
 
 /** Knochennamen des Pakets (nach dem Laden ohne Punkt, z. B. "UpperArmL") auf Mixamo-Namen umstellen, damit Animationen und Wurfhaltung passen */
 const BONES: Record<string, string> = {
@@ -132,7 +133,17 @@ function bindBox(m: THREE.SkinnedMesh) {
 }
 
 /** Kopfdaten für Brillen und eigene Mützen: Augenhöhe, Gesichtsfront, Kopfgröße (Bindungsraum) und der Kopfknochen */
-export interface QuatHead { eye: THREE.Vector3; eyeHalf: number; front: number; top: number; center: THREE.Vector3; size: THREE.Vector3; bone: THREE.Bone; boneInv: THREE.Matrix4 }
+export interface QuatHead {
+  eye: THREE.Vector3; eyeHalf: number; eyeTop: number; front: number; top: number; center: THREE.Vector3; size: THREE.Vector3; bone: THREE.Bone; boneInv: THREE.Matrix4;
+  /** Punkte der Kopfhaut und der sichtbaren Haare (Bindungsraum, x,y,z hintereinander): daraus werden Brillenbügel und Kopfbedeckungen angepasst */
+  pts: Float32Array; hairPts: Float32Array;
+}
+/** Punkte eines Netzes im Bindungsraum */
+function bindPts(m: THREE.SkinnedMesh) {
+  const p = m.geometry.attributes.position, v = new THREE.Vector3(), out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+  return out;
+}
 
 export function dressQuat(model: THREE.Object3D, look: Look, name: string, track: <T extends { dispose: () => void }>(x: T) => T): QuatHead | null {
   const g = look.gender === "f" ? "f" : "m";
@@ -222,24 +233,37 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   const hatHead = HAT_FROM[g][look.hat];
   if (hatHead) {
     const hat = show(hatHead, P[hatHead]?.hat);
-    // Hexenhut des Pakets ist sehr groß: etwas kleiner und tiefer auf den Kopf
-    if (look.hat === "witch") {
-      const box = new THREE.Box3(); for (const m of hat) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
-      const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2), k = 0.94, dy = -size.y * 0.02;
+    // Hexenhut des Pakets ist sehr groß: etwas kleiner und tiefer auf den Kopf.
+    // Cowboyhut kommt bei der Frau aus dem Männerpaket und ist für ihren Kopf etwas zu klein.
+    const hatScale = look.hat === "witch" ? 0.94 : look.hat === "cowboy" && g === "f" ? 1.1 : 1;
+    if (hatScale !== 1) {
+      // im Bindungsraum skalieren (die Teile können verschiedene Netz-Räume haben, Positionen sind teils gepackte Ganzzahlen)
+      const box = new THREE.Box3(); for (const m of hat) box.union(bindBox(m));
+      const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2), k = hatScale, dy = look.hat === "witch" ? -size.y * 0.03 : 0;
+      const v = new THREE.Vector3();
       for (const m of hat) {
-        const geo = track(m.geometry.clone()); const pa = geo.getAttribute("position") as THREE.BufferAttribute;
-        for (let i = 0; i < pa.count; i++) pa.setXYZ(i, pivot.x + (pa.getX(i) - pivot.x) * k, pivot.y + (pa.getY(i) - pivot.y) * k + dy, pivot.z + (pa.getZ(i) - pivot.z) * k);
-        pa.needsUpdate = true; geo.computeBoundingBox(); m.geometry = geo;
+        const inv = m.bindMatrix.clone().invert(), src = m.geometry.getAttribute("position");
+        const geo = track(m.geometry.clone()), arr = new Float32Array(src.count * 3);
+        for (let i = 0; i < src.count; i++) {
+          v.fromBufferAttribute(src, i).applyMatrix4(m.bindMatrix).sub(pivot).multiplyScalar(k).add(pivot); v.y += dy;
+          v.applyMatrix4(inv); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
+        }
+        geo.setAttribute("position", new THREE.BufferAttribute(arr, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere(); m.geometry = geo;
       }
     }
     for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m).min.y);
     // Krone sitzt auf dem Kopf: Haare darunter bleiben
     if (look.hat === "crown") hatBottom = Infinity;
-  } else if (look.hat === "cap" || look.hat === "capback") hatBottom = eye.y + (sb.max.y - eye.y) * 0.42;
-  else if (look.hat === "beanie") hatBottom = eye.y + (sb.max.y - eye.y) * 0.2;
+  } else {
+    // eigene Mützen: Haare oberhalb der Mützenkante weg (dieselbe Kante, an der qacc die Mütze baut)
+    const line = hatLine({ eyeTop: eb ? eb.max.y : eye.y + size.y * 0.04, size }, look.hat);
+    if (line !== null) hatBottom = line;
+  }
   // Frisur
+  const hairMeshes: THREE.SkinnedMesh[] = [];
   if (look.hair !== "bald" && hairHead) {
     for (const m of show(hairHead, P[hairHead]?.hair, hair)) {
+      hairMeshes.push(m);
       const split = P[hairHead]?.split, cut = hatBottom < Infinity;
       if (split || cut) {
         const geo = subset(m.geometry, m.bindMatrix, (a, b, c) => !(split && isBeard(a, b, c)) && !(cut && Math.max(a.y, b.y, c.y) > hatBottom));
@@ -270,6 +294,7 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   // Kopfknochen für Brillen und eigene Mützen
   const bi = skinMesh.skeleton.bones.findIndex((b) => b.name === "Head");
   if (bi < 0) return null;
+  let pts = bindPts(skinMesh);
   // Frauenköpfe des Pakets haben oben keinen Schädel (den deckt sonst die Frisur ab): eigene Kopfhaut darunterlegen
   if (g === "f" && (look.hair === "bald" || look.hair === "mohawk" || look.hair === "tied" || (!!hatHead && look.hat !== "crown"))) {
     const bone = skinMesh.skeleton.bones[bi];
@@ -282,7 +307,18 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
     const mat = track(sm.clone()); mat.flatShading = true;
     const cap = new THREE.Mesh(geo, mat); cap.position.set(center.x, base, center.z + fwd * size.z * -0.04);
     cap.castShadow = true; cap.frustumCulled = false; cap.name = "Scalp"; holder.add(cap);
+    // Kopfhaut zählt für Mützen und Brillen mit zur Kopfform
+    const sp = geo.attributes.position, extra = new Float32Array(sp.count * 3);
+    for (let i = 0; i < sp.count; i++) { extra[i * 3] = sp.getX(i) + cap.position.x; extra[i * 3 + 1] = sp.getY(i) + cap.position.y; extra[i * 3 + 2] = sp.getZ(i) + cap.position.z; }
+    pts = concat([pts, extra]);
   }
-  return { eye, eyeHalf: eb ? (eb.max.x - eb.min.x) / 2 : size.x * 0.2, front: fwd > 0 ? sb.max.z : sb.min.z, top: sb.max.y, center, size,
-    bone: skinMesh.skeleton.bones[bi], boneInv: skinMesh.skeleton.boneInverses[bi].clone() };
+  return { eye, eyeTop: eb ? eb.max.y : eye.y + size.y * 0.04, eyeHalf: eb ? (eb.max.x - eb.min.x) / 2 : size.x * 0.2, front: fwd > 0 ? sb.max.z : sb.min.z, top: sb.max.y, center, size,
+    bone: skinMesh.skeleton.bones[bi], boneInv: skinMesh.skeleton.boneInverses[bi].clone(),
+    pts, hairPts: concat(hairMeshes.map(bindPts)) };
+}
+
+function concat(list: Float32Array[]) {
+  const out = new Float32Array(list.reduce((n, a) => n + a.length, 0)); let o = 0;
+  for (const a of list) { out.set(a, o); o += a.length; }
+  return out;
 }
