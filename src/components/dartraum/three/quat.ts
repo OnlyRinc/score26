@@ -108,12 +108,13 @@ function wrapUVs(g: THREE.BufferGeometry, cz: number, y0: number, y1: number) {
 }
 
 /** Dreiecke einer Geometrie auswählen (Positionen im Bindungsraum des Skeletts) */
-function subset(g: THREE.BufferGeometry, bind: THREE.Matrix4, keep: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => boolean) {
+function subset(g: THREE.BufferGeometry, bind: THREE.Matrix4 | ((geo: THREE.BufferGeometry) => (i: number) => THREE.Matrix4), keep: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => boolean) {
   const src = g.index ? g.toNonIndexed() : g;
   const p = src.attributes.position, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  const M = typeof bind === "function" ? bind(src) : () => bind;
   const tris: number[] = [];
   for (let t = 0; t < p.count; t += 3) {
-    A.fromBufferAttribute(p, t).applyMatrix4(bind); B.fromBufferAttribute(p, t + 1).applyMatrix4(bind); C.fromBufferAttribute(p, t + 2).applyMatrix4(bind);
+    A.fromBufferAttribute(p, t).applyMatrix4(M(t)); B.fromBufferAttribute(p, t + 1).applyMatrix4(M(t + 1)); C.fromBufferAttribute(p, t + 2).applyMatrix4(M(t + 2));
     if (keep(A, B, C)) tris.push(t);
   }
   const out = new THREE.BufferGeometry();
@@ -126,10 +127,31 @@ function subset(g: THREE.BufferGeometry, bind: THREE.Matrix4, keep: (a: THREE.Ve
   return out;
 }
 /** Box eines Teils im Bindungsraum */
-function bindBox(m: THREE.SkinnedMesh) {
-  const b = new THREE.Box3(), v = new THREE.Vector3(), p = m.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix));
+function bindBox(m: THREE.SkinnedMesh, ref?: THREE.SkinnedMesh) {
+  const b = new THREE.Box3(), v = new THREE.Vector3(), p = m.geometry.attributes.position, M = toBindFn(m, ref);
+  for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(M(i)));
   return b;
+}
+/** Umrechnung Netz → Bindungsraum des Gesichts (Netz `ref`). Teile aus anderen Köpfen haben eigene Skins mit eigenen
+ *  Bindungsmatrizen und Gewichten: daher über die echte Verformung in Ruhelage rechnen (wie beim Zeichnen) und zurück in den
+ *  Bindungsraum des Gesichts. Liefert je Punkt eine Matrix (Rohdaten → Gesichts-Bindungsraum). */
+function toBindFn(m: THREE.SkinnedMesh, ref?: THREE.SkinnedMesh, geo: THREE.BufferGeometry = m.geometry) {
+  if (!ref || ref === m || (ref.skeleton === m.skeleton && ref.bindMatrix.equals(m.bindMatrix))) return () => m.bindMatrix;
+  const ri = ref.skeleton.bones.findIndex((b) => b.name === "Head");
+  const K = ref.matrixWorld.clone().multiply(ref.bindMatrixInverse).multiply(ref.skeleton.bones[ri].matrixWorld).multiply(ref.skeleton.boneInverses[ri]).invert();
+  const pre = K.multiply(m.matrixWorld).multiply(m.bindMatrixInverse);
+  const si = geo.getAttribute("skinIndex"), sw = geo.getAttribute("skinWeight");
+  const acc = new THREE.Matrix4(), tmp = new THREE.Matrix4(), out = new THREE.Matrix4();
+  return (i: number) => {
+    acc.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k); if (!w) continue;
+      const bi = si.getComponent(i, k);
+      tmp.multiplyMatrices(m.skeleton.bones[bi].matrixWorld, m.skeleton.boneInverses[bi]);
+      for (let e = 0; e < 16; e++) acc.elements[e] += tmp.elements[e] * w;
+    }
+    return out.multiplyMatrices(pre, acc).multiply(m.bindMatrix);
+  };
 }
 
 /** Kopfdaten für Brillen und eigene Mützen: Augenhöhe, Gesichtsfront, Kopfgröße (Bindungsraum) und der Kopfknochen */
@@ -139,9 +161,9 @@ export interface QuatHead {
   pts: Float32Array; hairPts: Float32Array;
 }
 /** Punkte eines Netzes im Bindungsraum */
-function bindPts(m: THREE.SkinnedMesh) {
-  const p = m.geometry.attributes.position, v = new THREE.Vector3(), out = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+function bindPts(m: THREE.SkinnedMesh, ref?: THREE.SkinnedMesh) {
+  const p = m.geometry.attributes.position, v = new THREE.Vector3(), out = new Float32Array(p.count * 3), M = toBindFn(m, ref);
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M(i)); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
   return out;
 }
 
@@ -183,6 +205,7 @@ export function dressQuat(model: THREE.Object3D, look: Look, name: string, track
 
 /** Kopf zusammensetzen: Gesicht, Frisur, Bart und Hut können von verschiedenen Köpfen des Pakets kommen */
 function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.Color, hair: THREE.Color, track: <T extends { dispose: () => void }>(x: T) => T): QuatHead | null {
+  model.updateMatrixWorld(true);
   // Teile je Kopf und Material sammeln
   const heads = new Map<string, { group: THREE.Object3D; parts: Map<string, THREE.SkinnedMesh> }>();
   model.traverse((o) => {
@@ -229,35 +252,43 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
     return y < eye.y - size.y * 0.07 && (z - center.z) * fwd > -size.z * 0.05;
   };
   // Hutkante: alles an Haaren darüber wird ausgeblendet, damit nichts durch den Hut sticht
-  let hatBottom = Infinity;
+  let hatBottom = Infinity, skinFull: Float32Array | null = null;
   const hatHead = HAT_FROM[g][look.hat];
+  let crownMeshes: THREE.SkinnedMesh[] = [];
   if (hatHead) {
     const hat = show(hatHead, P[hatHead]?.hat);
+    if (look.hat === "crown") crownMeshes = hat;
     // Hexenhut des Pakets ist sehr groß: etwas kleiner und tiefer auf den Kopf.
     // Cowboyhut kommt bei der Frau aus dem Männerpaket und ist für ihren Kopf etwas zu klein.
     const hatScale = look.hat === "witch" ? 0.94 : look.hat === "cowboy" && g === "f" ? 1.1 : 1;
     if (hatScale !== 1) {
       // im Bindungsraum skalieren (die Teile können verschiedene Netz-Räume haben, Positionen sind teils gepackte Ganzzahlen)
-      const box = new THREE.Box3(); for (const m of hat) box.union(bindBox(m));
+      const ref = skinMesh, box = new THREE.Box3(); for (const m of hat) box.union(bindBox(m, ref));
       const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2), k = hatScale, dy = look.hat === "witch" ? -size.y * 0.03 : 0;
       const v = new THREE.Vector3();
       for (const m of hat) {
-        const inv = m.bindMatrix.clone().invert(), src = m.geometry.getAttribute("position");
+        const M = toBindFn(m, ref), inv = new THREE.Matrix4(), src = m.geometry.getAttribute("position");
         const geo = track(m.geometry.clone()), arr = new Float32Array(src.count * 3);
         for (let i = 0; i < src.count; i++) {
-          v.fromBufferAttribute(src, i).applyMatrix4(m.bindMatrix).sub(pivot).multiplyScalar(k).add(pivot); v.y += dy;
+          const Mi = M(i); inv.copy(Mi).invert();
+          v.fromBufferAttribute(src, i).applyMatrix4(Mi).sub(pivot).multiplyScalar(k).add(pivot); v.y += dy;
           v.applyMatrix4(inv); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
         }
         geo.setAttribute("position", new THREE.BufferAttribute(arr, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere(); m.geometry = geo;
       }
     }
-    for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m).min.y);
+    for (const m of hat) hatBottom = Math.min(hatBottom, bindBox(m, skinMesh).min.y);
     // Krone sitzt auf dem Kopf: Haare darunter bleiben
     if (look.hat === "crown") hatBottom = Infinity;
   } else {
     // eigene Mützen: Haare oberhalb der Mützenkante weg (dieselbe Kante, an der qacc die Mütze baut)
     const line = hatLine({ eyeTop: eb ? eb.max.y : eye.y + size.y * 0.04, size }, look.hat);
-    if (line !== null) hatBottom = line;
+    if (line !== null) {
+      hatBottom = line;
+      // Haut ganz oberhalb der Kante liegt unter der Mütze: weg, damit an flachen Stellen nichts durch die Mütze sticht
+      skinFull = bindPts(skinMesh);
+      for (const m of face) if (/^Skin/.test((m.material as THREE.Material).name)) m.geometry = track(subset(m.geometry, m.bindMatrix, (a, b, c) => Math.min(a.y, b.y, c.y) < line + size.y * 0.01));
+    }
   }
   // Frisur
   const hairMeshes: THREE.SkinnedMesh[] = [];
@@ -266,9 +297,22 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
       hairMeshes.push(m);
       const split = P[hairHead]?.split, cut = hatBottom < Infinity;
       if (split || cut) {
-        const geo = subset(m.geometry, m.bindMatrix, (a, b, c) => !(split && isBeard(a, b, c)) && !(cut && Math.max(a.y, b.y, c.y) > hatBottom));
+        const geo = subset(m.geometry, (geo) => toBindFn(m, skinMesh, geo), (a, b, c) => !(split && isBeard(a, b, c)) && !(cut && (a.y + b.y + c.y) / 3 > hatBottom));
         m.geometry = track(geo);
       }
+    }
+  }
+  // Krone sitzt oben auf den Haaren: so weit anheben, dass sie nicht in der Frisur verschwindet
+  if (look.hat === "crown" && crownMeshes.length && hairMeshes.length) {
+    const ref = skinMesh, cb = new THREE.Box3(); for (const m of crownMeshes) cb.union(bindBox(m, ref));
+    const ccx = (cb.min.x + cb.max.x) / 2, ccz = (cb.min.z + cb.max.z) / 2, rad = (cb.max.x - cb.min.x) * 0.5;
+    let hairTop = -Infinity; const v = new THREE.Vector3();
+    for (const m of hairMeshes) { const pa = m.geometry.attributes.position, M = toBindFn(m, ref); for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M(i)); const d = Math.hypot(v.x - ccx, (v.z - ccz) * 0.85); if (d > rad * 0.55 && d < rad * 0.95) hairTop = Math.max(hairTop, v.y); } }
+    const lift = hairTop - (cb.max.y - cb.min.y) * 0.3 - cb.min.y;
+    if (lift > 0) for (const m of crownMeshes) {
+      const M = toBindFn(m, ref), inv = new THREE.Matrix4(), src = m.geometry.getAttribute("position"), arr = new Float32Array(src.count * 3), geo = track(m.geometry.clone());
+      for (let i = 0; i < src.count; i++) { const Mi = M(i); inv.copy(Mi).invert(); v.fromBufferAttribute(src, i).applyMatrix4(Mi); v.y += lift; v.applyMatrix4(inv); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+      geo.setAttribute("position", new THREE.BufferAttribute(arr, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere(); m.geometry = geo;
     }
   }
   // Bart
@@ -294,7 +338,7 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   // Kopfknochen für Brillen und eigene Mützen
   const bi = skinMesh.skeleton.bones.findIndex((b) => b.name === "Head");
   if (bi < 0) return null;
-  let pts = bindPts(skinMesh);
+  let pts = skinFull ?? bindPts(skinMesh);
   // Frauenköpfe des Pakets haben oben keinen Schädel (den deckt sonst die Frisur ab): eigene Kopfhaut darunterlegen
   if (g === "f" && (look.hair === "bald" || look.hair === "mohawk" || look.hair === "tied" || (!!hatHead && look.hat !== "crown"))) {
     const bone = skinMesh.skeleton.bones[bi];
@@ -314,7 +358,7 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
   }
   return { eye, eyeTop: eb ? eb.max.y : eye.y + size.y * 0.04, eyeHalf: eb ? (eb.max.x - eb.min.x) / 2 : size.x * 0.2, front: fwd > 0 ? sb.max.z : sb.min.z, top: sb.max.y, center, size,
     bone: skinMesh.skeleton.bones[bi], boneInv: skinMesh.skeleton.boneInverses[bi].clone(),
-    pts, hairPts: concat(hairMeshes.map(bindPts)) };
+    pts, hairPts: concat(hairMeshes.map((m) => bindPts(m, skinMesh))) };
 }
 
 function concat(list: Float32Array[]) {

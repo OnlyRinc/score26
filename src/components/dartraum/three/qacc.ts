@@ -226,7 +226,7 @@ export function buildQuatHat(h: QuatHead, id: string, color: string, track: Trac
     add(g, track, new THREE.IcosahedronGeometry(sk.r.x * 0.2, 1), mat(track, "#f2f2f5", { roughness: 0.95, metalness: 0 }), sk.c.x, sk.c.y + sk.r.y * k * 1.12 + sk.r.x * 0.1, sk.c.z);
   } else {
     // Stirnband: folgt rundherum der Kopfform samt Haaren, liegt direkt auf
-    const yc = h.eye.y + H * 0.38, bh = H * 0.13, seg = 28;
+    const yc = h.eye.y + H * 0.29, bh = H * 0.12, seg = 32;
     const rs: number[] = [];
     for (let i = 0; i < seg; i++) rs.push(radialAt(h, sk, yc, bh * 1.4, (i / seg) * Math.PI * 2 - Math.PI, true));
     // glätten (nur nach außen), damit einzelne Haarspitzen keine Beulen machen
@@ -234,7 +234,7 @@ export function buildQuatHat(h: QuatHead, id: string, color: string, track: Trac
     const pos: number[] = [], idx: number[] = [];
     const th = H * 0.035;
     for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2 - Math.PI, r = sm[i % seg] + th * 0.6;
+      const a = (i / seg) * Math.PI * 2 - Math.PI, r = sm[i % seg] + th * 1.2;
       const sx = Math.sin(a), sz = Math.cos(a) * sk.fwd;
       for (const [rr, yy] of [[r, yc - bh / 2], [r, yc + bh / 2], [r - th, yc + bh / 2], [r - th, yc - bh / 2]] as const) pos.push(sk.c.x + sx * rr, yy, sk.c.z + sz * rr);
     }
