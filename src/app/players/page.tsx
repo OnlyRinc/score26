@@ -5,7 +5,6 @@ import type { Player } from "@/lib/store/types";
 import { Button, Card, Empty, Loading, Page, PageHeader } from "@/components/ui";
 import { playerAverages } from "@/lib/store/history";
 import { PlayerDialog } from "@/components/PlayerDialog";
-import { PeopleSwitch } from "@/components/PeopleSwitch";
 
 export default function PlayersPage() {
   const hydrated = useHydrated();
@@ -20,7 +19,6 @@ export default function PlayersPage() {
   return (
     <Page>
       <PageHeader title="Spieler" right={<Button variant="primary" onClick={() => setEdit({})}>+ Spieler</Button>} />
-      <PeopleSwitch active="players" />
       {list.length === 0 ? (
         <Empty>Noch keine Spieler. Tippe auf „+ Spieler“.</Empty>
       ) : (
