@@ -33,7 +33,10 @@ const QUAT_FURNITURE: Record<string, { n: string; s: number | [number, number, n
 export interface ItemsInfo { name: string; trophies?: number; medals?: number; darts?: DartSetup; jersey?: Jersey }
 export interface Ctx { kit?: THREE.Object3D; info: ItemsInfo; W: number; D: number; cur?: Placed; screens: Map<string, Screen>;
   /** Board, an dem gerade Zubehör gebaut wird, und (Sponsorenwand) wie weit sie nach links/rechts reicht */
-  target?: BoardSpot; span?: { l: number; r: number; endL: boolean; endR: boolean };
+  target?: BoardSpot;
+  /** Teile, die einem Spieler am Board folgen (Scheinwerfer): Ziel in Raumkoordinaten oder null */
+  followers: { board: string; update: (to: THREE.Vector3 | null, dt: number) => void }[];
+  span?: { l: number; r: number; endL: boolean; endR: boolean };
   keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
 
 function helpers(g: THREE.Group, c: Ctx) {
@@ -283,10 +286,13 @@ const FIXED: Record<string, Builder> = {
     // Podest wie auf der Profi-Bühne: schwarz, von der Abwurflinie bis an die Wand, rundum beleuchtet.
     // Der Spieler steht davor an der Kante (die Kante ist die Abwurflinie) und wirft darüber.
     const rw = 1.0, rz0 = 0.02, rd = oche - rz0, rh = RISER_H, y0 = S.h + 0.006;
-    h.box(rw, rh - 0.012, rd, h.M("#0d0c11", { roughness: 0.55, metalness: 0.2 }), bx, y0, rz0 + rd / 2, 0.006);
-    const rl = h.glow("#f2e8ff", 2.4);
-    h.box(rw + 0.02, 0.014, 0.014, rl, bx, y0 + 0.01, oche + 0.007, 0.003);
-    for (const sx of [-1, 1]) h.box(0.014, 0.014, rd + 0.02, rl, bx + sx * (rw / 2 + 0.007), y0 + 0.01, rz0 + rd / 2, 0.003);
+    const pm = h.M("#0d0c11", { roughness: 0.55, metalness: 0.2 }), rt = rh - 0.012, lip = 0.014;
+    // Korpus etwas schmaler, oben eine Deckplatte, die übersteht: darunter sitzt die Leuchtleiste versteckt in einer Nut
+    h.box(rw - 0.02, rt - lip, rd - 0.01, pm, bx, y0, rz0 + (rd - 0.01) / 2, 0.004);
+    h.box(rw, lip, rd, pm, bx, y0 + rt - lip, rz0 + rd / 2, 0.003);
+    const rl = h.glow("#f2e8ff", 2.6), ly = y0 + rt - lip - 0.012;
+    h.box(rw - 0.012, 0.01, 0.006, rl, bx, ly, oche - 0.007, 0);
+    for (const sx of [-1, 1]) h.box(0.006, 0.01, rd - 0.012, rl, bx + sx * (rw / 2 - 0.007), ly, rz0 + rd / 2, 0);
     // Leuchtkanten vorne (auch an der Stufe) und an den äußeren Seiten
     const led = h.glow(PINK, 3);
     h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0);
@@ -306,27 +312,43 @@ const FIXED: Record<string, Builder> = {
     for (const [dy, dz] of [[0, -0.12], [0, 0.12], [0.24, -0.12], [0.24, 0.12]]) h.cyl(0.015, 0.015, 2.1, metal, bx, yT + dy, zT + dz, 8).rotation.z = Math.PI / 2;
     for (let i = 0; i <= 7; i++) { const x = bx - 1.05 + i * 0.3; for (const dz of [-0.12, 0.12]) h.cyl(0.007, 0.007, 0.24, metal, x, yT + 0.12, zT + dz, 6); h.cyl(0.007, 0.007, 0.24, metal, x, yT, zT, 6).rotation.x = Math.PI / 2; }
     for (const sx of [-0.8, 0.8]) h.cyl(0.004, 0.004, WALL_H - yT - 0.24, metal, bx + sx, (WALL_H + yT + 0.24) / 2, zT, 4);
-    const aims: [number, THREE.Vector3, string, boolean][] = [
-      [-0.6, new THREE.Vector3(bx, BOARD_POS.y, 0.06), "#ffffff", false],
-      [0.6, new THREE.Vector3(bx, 1.1, oche + 0.35), "#ffe8d0", true],
-    ];
-    for (const [dx, aim, col, real] of aims) {
+    const home: THREE.Vector3[] = [new THREE.Vector3(bx, BOARD_POS.y, 0.06), new THREE.Vector3(bx, 1.1, oche + 0.35)];
+    const off = t ? t.x - BOARD_POS.x : 0, up = new THREE.Vector3(0, 1, 0);
+    const heads: { pos: THREE.Vector3; head: THREE.Group; cone: THREE.Mesh; aim: THREE.Vector3; light?: THREE.SpotLight }[] = [];
+    ([[-0.6, "#ffffff", false], [0.6, "#ffe8d0", true]] as const).forEach(([dx, col, real], i) => {
       const pos = new THREE.Vector3(bx + dx, yT - 0.06, zT);
-      // Bügel und Gehäuse, ausgerichtet aufs Ziel
       h.box(0.05, 0.06, 0.05, metal, pos.x, yT - 0.06, zT, 0.01);
-      const dir = aim.clone().sub(pos).normalize();
-      const head = new THREE.Group(); head.position.copy(pos).addScaledVector(dir, 0.12); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); h.add(head);
-      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.26, 18), h.M("#111114", { metalness: 0.6, roughness: 0.4 })); can.castShadow = true; head.add(can);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.075, 18), h.glow("#fff6e0", 4)); lens.rotation.x = -Math.PI / 2; lens.position.y = 0.131; head.add(lens);
-      const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 16, Math.PI), metal); yoke.rotation.y = Math.PI / 2; head.add(yoke);
-      // sichtbarer Lichtkegel
-      const len = aim.distanceTo(pos) * 0.9;
-      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.07, len, 24, 1, true), c.keep(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-      cone.position.y = 0.13 + len / 2; cone.renderOrder = 4; head.add(cone);
-      if (real) {
-        const s = new THREE.SpotLight(col, 5, 9, 0.3, 0.6, 1.4); s.position.copy(pos); s.target.position.copy(aim); h.add(s); h.add(s.target);
+      // Gehäuse dreht sich im Bügel aufs Ziel
+      const head = new THREE.Group(); head.position.copy(pos); h.add(head);
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.26, 18), h.M("#111114", { metalness: 0.6, roughness: 0.4 })); can.position.y = 0.12; can.castShadow = true; head.add(can);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.075, 18), h.glow("#fff6e0", 4)); lens.rotation.x = -Math.PI / 2; lens.position.y = 0.251; head.add(lens);
+      const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 16, Math.PI), metal); yoke.rotation.y = Math.PI / 2; yoke.position.y = 0.12; head.add(yoke);
+      // sichtbarer Lichtkegel: schmal an der Lampe, breit am Ziel (Länge 1, wird beim Ausrichten gestreckt)
+      const geo = new THREE.CylinderGeometry(0.32, 0.07, 1, 24, 1, true); geo.translate(0, 0.5, 0);
+      const cone = new THREE.Mesh(geo, c.keep(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+      cone.position.y = 0.25; cone.renderOrder = 4; head.add(cone);
+      const e = { pos, head, cone, aim: home[i].clone() as THREE.Vector3, light: undefined as THREE.SpotLight | undefined };
+      if (real) { const s = new THREE.SpotLight(col, 5, 9, 0.3, 0.6, 1.4); s.position.copy(pos); s.target.position.copy(e.aim); h.add(s); h.add(s.target); e.light = s; }
+      heads.push(e);
+    });
+    const point = () => {
+      for (const e of heads) {
+        const d = e.aim.clone().sub(e.pos), len = d.length();
+        e.head.quaternion.setFromUnitVectors(up, d.normalize());
+        e.cone.scale.set(1, len * 0.9 - 0.25, 1);
+        e.light?.target.position.copy(e.aim);
       }
-    }
+    };
+    point();
+    // Steht jemand an der Oche, drehen sich beide Scheinwerfer langsam auf ihn, sonst zurück aufs Board und die Oche
+    if (t) c.followers.push({ board: t.uid, update: (to, dt) => {
+      const k = 1 - Math.exp(-dt * 2.5);
+      heads.forEach((e, i) => {
+        const goal = to ? new THREE.Vector3(to.x - off, to.y, to.z) : home[i];
+        e.aim.lerp(goal, k);
+      });
+      point();
+    } });
   },
   /** Sponsorenwand hinter einem Board, jede mit eigenem Leuchtrahmen */
   sponsorwall: (h, c) => {
@@ -366,6 +388,8 @@ export interface BuiltItems {
   /** Bühnen (eine pro Steeldart-Board), falls aufgebaut */
   stage: ReturnType<typeof stageRects>;
   animate: (t: number) => void;
+  /** Ziele für mitlaufende Teile: Board-uid -> Position des Spielers an der Oche */
+  follow: (targets: Map<string, THREE.Vector3>, dt: number) => void;
   dispose: () => void;
 }
 
@@ -390,7 +414,7 @@ export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D |
   const anims: ((t: number) => void)[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => { toDispose.push(x); return x; };
   const { w: W, d: D } = roomDims(cfg.size);
-  const ctx: Ctx = { kit, info, keep, anims, W, D, screens: new Map() };
+  const ctx: Ctx = { kit, info, keep, anims, W, D, screens: new Map(), followers: [] };
   // alte Stil-Nummer für die Möbel: dunkle Räume bekommen Leuchtakzente
   const style = isDarkRoom(cfg) ? (cfg.wall === "black" ? 4 : 3) : 1;
   const objects = new Map<string, THREE.Group>();
@@ -434,6 +458,7 @@ export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D |
   return {
     group, objects, uses, boards, stage: layout.some((p) => p.id === "stage") ? stageRects(layout) : [],
     animate: (t) => anims.forEach((a) => a(t)),
+    follow: (targets, dt) => ctx.followers.forEach((f) => f.update(targets.get(f.board) ?? null, dt)),
     dispose: () => {
       group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.userData.kit) m.geometry.dispose(); });
       toDispose.forEach((d) => d.dispose());

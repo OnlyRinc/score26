@@ -300,6 +300,8 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
       assign(items);
       (window as unknown as { __sim?: Sim }).__sim = actors[0]?.sim;
 
+      // wer gerade an der Oche wirft: dorthin drehen sich die Scheinwerfer
+      const spotOn = new Map<string, THREE.Vector3>();
       actors.forEach((a, ai) => {
         const char = a.char, sim = a.sim;
         if (!char) return;
@@ -370,6 +372,7 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
         const R = S?.riser, onRiser = !!R && sim.x >= R.x0 && sim.x <= R.x1 && sim.z >= R.z0 && sim.z <= R.z1;
         char.root.position.set(sim.x, (onStage ? S!.h : 0) + (onRiser ? R!.h : 0) + lift, sim.z);
         char.root.rotation.y = sim.rot;
+        if (task.kind === "throw" && bd) spotOn.set(bd.spot.uid, new THREE.Vector3(sim.x, char.root.position.y + 1.25, sim.z));
         // Test-Hilfe: feste Wurf-Phase für Standbilder (wird nur von automatischen Bildtests gesetzt)
         const fixed = (window as unknown as { __throwPhase?: number }).__throwPhase;
         if (ai === 0 && typeof fixed === "number" && items.boards[0]) {
@@ -423,7 +426,7 @@ export function Room3D({ cfg, layout, look, name, trophies, medals, guests = [],
           }
         }
       }
-      room.animate(time); items.animate(time);
+      room.animate(time); items.animate(time); items.follow(spotOn, dt);
       composer.render();
     };
     raf = requestAnimationFrame(tick);
