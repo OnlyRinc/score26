@@ -152,11 +152,13 @@ function shell(sk: ReturnType<typeof skull>, k: number, theta0: number, theta1: 
   return geo;
 }
 /** Schale nach außen schieben, wo die Kopfhaut (oder Haare) darüber hinausragt: Punkte im Kegel um jede Richtung prüfen */
-function wrapOut(geo: THREE.BufferGeometry, c: THREE.Vector3, P: Float32Array, margin: number, minY = -Infinity) {
+function wrapOut(geo: THREE.BufferGeometry, c0: THREE.Vector3, P: Float32Array, margin: number, minY = -Infinity) {
+  // Mitte nicht unter der Unterkante: sonst wandert die Kante beim Hinausschieben nach oben und es entsteht ein Spalt zur Stirn
+  const off = Math.max(0, minY - c0.y), c = c0.clone(); c.y += off;
   const pa = geo.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Vector3();
   const need = new Float32Array(pa.count);
   for (let i = 0; i < pa.count; i++) {
-    v.fromBufferAttribute(pa, i); const len = v.length(); if (!len) continue; d.copy(v).divideScalar(len);
+    v.fromBufferAttribute(pa, i); v.y -= off; const len = v.length(); if (!len) continue; d.copy(v).divideScalar(len);
     let best = 0;
     for (let j = 0; j < P.length; j += 3) {
       if (P[j + 1] < minY) continue;
@@ -168,11 +170,25 @@ function wrapOut(geo: THREE.BufferGeometry, c: THREE.Vector3, P: Float32Array, m
     need[i] = best ? best + margin : 0;
   }
   for (let i = 0; i < pa.count; i++) {
-    v.fromBufferAttribute(pa, i); const len = v.length();
-    if (need[i] > len) { v.multiplyScalar(need[i] / len); pa.setXYZ(i, v.x, v.y, v.z); }
+    v.fromBufferAttribute(pa, i); v.y -= off; const len = v.length();
+    if (need[i] > len) { v.multiplyScalar(need[i] / len); pa.setXYZ(i, v.x, v.y + off, v.z); }
   }
   pa.needsUpdate = true; geo.computeVertexNormals();
   return geo;
+}
+/** Ring von der Unterkante einer Schale (letzte Reihe einer SphereGeometry) nach innen bis in den Schädel */
+function innerBand(geo: THREE.BufferGeometry, seg: number, rings: number, sk: ReturnType<typeof skull>, k: number) {
+  const pa = geo.attributes.position, pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= seg; i++) {
+    const j = rings * (seg + 1) + i, x = pa.getX(j), y = pa.getY(j), z = pa.getZ(j);
+    // gleiche Richtung, aber auf der Schädel-Ellipse (mal k): liegt unter der Haut
+    const e = Math.sqrt((x / sk.r.x) ** 2 + (z / sk.r.z) ** 2) || 1, f = Math.sqrt(Math.max(0, 1 - (Math.max(0, y) / sk.r.y) ** 2));
+    pos.push(x, y, z, (x / e) * f * k, y, (z / e) * f * k);
+  }
+  for (let i = 0; i < seg; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); out.setIndex(idx); out.computeVertexNormals();
+  return out;
 }
 /** Polarwinkel, an dem die Schale (Faktor k) die Höhe y erreicht */
 const thetaAt = (sk: ReturnType<typeof skull>, k: number, y: number) => Math.acos(Math.min(1, Math.max(-1, (y - sk.c.y) / (sk.r.y * k))));
@@ -187,30 +203,43 @@ export function buildQuatHat(h: QuatHead, id: string, color: string, track: Trac
     // Krone liegt eng auf dem Schädel, Unterkante auf der Stirn
     const k = 1.07, base = hatLine(h, id)!;
     const tb = thetaAt(sk, k, base);
-    add(g, track, wrapOut(shell(sk, k, 0, tb, 24, 10), sk.c, h.pts, H * 0.05, base), m, sk.c.x, sk.c.y, sk.c.z);
+    const crownGeo = wrapOut(shell(sk, k, 0, tb, 24, 10), sk.c, h.pts, H * 0.06, base);
+    add(g, track, crownGeo, m, sk.c.x, sk.c.y, sk.c.z);
+    // Innenband: schließt die Lücke zwischen Unterkante der Kappe und Kopf, damit man nicht unter die Kappe sieht
+    add(g, track, innerBand(crownGeo, 24, 10, sk, 0.9), dark, sk.c.x, sk.c.y, sk.c.z);
     // Knopf oben
     add(g, track, new THREE.CylinderGeometry(sk.r.x * 0.09, sk.r.x * 0.1, sk.r.y * 0.05, 8), m, sk.c.x, sk.c.y + sk.r.y * k, sk.c.z);
     // Schirm: vorne (bzw. hinten) am Rand der Krone, ragt nach vorne, an den Seiten leicht nach unten gebogen
     const dir = (id === "cap" ? 1 : -1) * sk.fwd;
-    const Rx = sk.r.x * k * Math.sin(tb), Rz = sk.r.z * k * Math.sin(tb);
-    const A = 1.25, L = sk.r.z * 0.85, steps = 14;
+    // Radius der (angepassten) Unterkante je Richtung: der Schirm setzt genau dort an, ohne Spalt
+    const sx = dir > 0 ? 1 : -1, cp = crownGeo.attributes.position, ring: [number, number][] = [];
+    for (let i = 0; i < 24; i++) { const j = 10 * 25 + i, x = cp.getX(j), z = cp.getZ(j); ring.push([Math.atan2(x * sx, z * dir), Math.hypot(x, z)]); }
+    ring.sort((p, q) => p[0] - q[0]);
+    const ringR = (ang: number) => {
+      for (let i = 0; i < ring.length; i++) {
+        const [a0, r0] = ring[i], [a1, r1] = ring[(i + 1) % ring.length]; const span = ((a1 - a0) + Math.PI * 4) % (Math.PI * 2);
+        const t = ((ang - a0) + Math.PI * 4) % (Math.PI * 2);
+        if (t <= span) return r0 + (r1 - r0) * (t / (span || 1));
+      }
+      return ring[0][1];
+    };
+    const A = 1.25, L = sk.r.z * 0.85, steps = 16;
     const shape = new THREE.Shape();
-    for (let i = 0; i <= steps; i++) { const a = -A + (2 * A * i) / steps; const p = [Rx * 0.96 * Math.sin(a), Rz * 0.96 * Math.cos(a)]; if (i === 0) shape.moveTo(p[0], p[1]); else shape.lineTo(p[0], p[1]); }
-    for (let i = steps; i >= 0; i--) { const a = -A + (2 * A * i) / steps; const c = Math.cos(a); shape.lineTo(Rx * 1.02 * Math.sin(a), Rz * Math.cos(a) + L * Math.pow(Math.max(0, c), 1.4)); }
+    for (let i = 0; i <= steps; i++) { const a = -A + (2 * A * i) / steps, r = ringR(a) * 0.9; if (i === 0) shape.moveTo(r * Math.sin(a), r * Math.cos(a)); else shape.lineTo(r * Math.sin(a), r * Math.cos(a)); }
+    for (let i = steps; i >= 0; i--) { const a = -A + (2 * A * i) / steps, r = ringR(a), c = Math.cos(a); shape.lineTo(r * 1.01 * Math.sin(a), r * Math.cos(a) + L * Math.pow(Math.max(0, c), 1.4)); }
     const th = H * 0.05;
     const brim = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: false, curveSegments: 1 });
     const pa = brim.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i), f = pa.getY(i), e = pa.getZ(i);
-      const out = Math.max(0, f - Rz * Math.cos(Math.asin(Math.min(1, Math.abs(x) / Rx))));
-      // nach unten: Wölbung zur Seite und leichte Neigung nach vorne
-      const yy = base + e - th * 0.5 - (x / Rx) ** 2 * H * 0.1 - out * 0.12;
-      pa.setXYZ(i, sk.c.x + x * (dir > 0 ? 1 : -1), yy, sk.c.z + dir * f);
+      const out = Math.max(0, Math.hypot(x, f) - ringR(Math.atan2(x, f)));
+      // nach unten: Wölbung zur Seite und leichte Neigung nach vorne, erst ab der Kante
+      const side = (x / (ringR(Math.PI / 2) || 1)) ** 2;
+      const yy = base + e - th * 0.6 - (side * H * 0.07 + out * 0.06) * Math.min(1, out / (L * 0.35));
+      pa.setXYZ(i, sk.c.x + x * sx, yy, sk.c.z + dir * f);
     }
     pa.needsUpdate = true; brim.computeVertexNormals();
     add(g, track, brim, mat(track, new THREE.Color(color).multiplyScalar(0.8), { roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
-    // dünnes Band innen an der Unterkante
-    add(g, track, shell(sk, k * 1.005, tb - 0.08, tb, 18, 1), dark, sk.c.x, sk.c.y, sk.c.z);
   } else if (id === "beanie") {
     // Strickmütze: etwas höher als der Kopf (locker), Umschlag unten
     const k = 1.1, base = hatLine(h, id)!;
@@ -220,6 +249,7 @@ export function buildQuatHat(h: QuatHead, id: string, color: string, track: Trac
     const pa = body.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); if (y > 0) pa.setY(i, y * 1.12); }
     wrapOut(body, sk.c, h.pts, H * 0.06, base);
+    add(g, track, innerBand(body, 18, 8, sk, 0.9), dark, sk.c.x, sk.c.y, sk.c.z);
     add(g, track, body, m, sk.c.x, sk.c.y, sk.c.z);
     const cuffTop = base + H * 0.2;
     add(g, track, wrapOut(shell(sk, k * 1.05, thetaAt(sk, k * 1.05, cuffTop), thetaAt(sk, k * 1.05, base - H * 0.01), 18, 2), sk.c, h.pts, H * 0.09, base - H * 0.05), mat(track, new THREE.Color(color).multiplyScalar(0.78), { roughness: 0.95, metalness: 0, side: THREE.DoubleSide }), sk.c.x, sk.c.y, sk.c.z);

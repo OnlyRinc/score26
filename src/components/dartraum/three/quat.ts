@@ -299,7 +299,7 @@ function buildHead(model: THREE.Object3D, look: Look, g: "m" | "f", skin: THREE.
       if (split) m.geometry = track(subset(m.geometry, (geo) => toBindFn(m, skinMesh, geo), (a, b, c) => !isBeard(a, b, c)));
       // Unter einer Kopfbedeckung: Haare oberhalb der Kante nicht abschneiden (das gab Lücken und kahle Stellen),
       // sondern an den Schädel drücken, damit sie in der Mütze verschwinden und darunter nahtlos weiterlaufen
-      if (hatBottom < Infinity) tuckHair(m, skinMesh, skull({ eye, top: sb.max.y, center, size, pts: skinFull ?? bindPts(skinMesh) } as QuatHead), hatBottom, hatHead ? 1.04 : 1.0, track);
+      if (hatBottom < Infinity) { const sp = skinFull ?? bindPts(skinMesh); tuckHair(m, skinMesh, skull({ eye, top: sb.max.y, center, size, pts: sp } as QuatHead), sp, hatBottom, hatHead ? 1.08 : 1.0, track); }
     }
   }
   // Krone sitzt oben auf den Haaren: so weit anheben, dass sie nicht in der Frisur verschwindet
@@ -368,7 +368,7 @@ function concat(list: Float32Array[]) {
 }
 
 /** Haare über der Hutkante an den Schädel drücken (Ellipsoid mal k), weich ausgeblendet nach unten */
-function tuckHair(m: THREE.SkinnedMesh, skin: THREE.SkinnedMesh, sk: ReturnType<typeof skull>, line: number, k: number, track: <T extends { dispose: () => void }>(x: T) => T) {
+function tuckHair(m: THREE.SkinnedMesh, skin: THREE.SkinnedMesh, sk: ReturnType<typeof skull>, P: Float32Array, line: number, k: number, track: <T extends { dispose: () => void }>(x: T) => T) {
   const geo = track(m.geometry.clone()), src = m.geometry.getAttribute("position"), M = toBindFn(m, skin);
   const arr = new Float32Array(src.count * 3), v = new THREE.Vector3(), inv = new THREE.Matrix4();
   const y0 = line - sk.H * 0.14, y1 = line + sk.H * 0.02;
@@ -377,7 +377,19 @@ function tuckHair(m: THREE.SkinnedMesh, skin: THREE.SkinnedMesh, sk: ReturnType<
     const t = Math.min(1, Math.max(0, (v.y - y0) / (y1 - y0))), w = t * t * (3 - 2 * t);
     if (w > 0) {
       const dx = v.x - sk.c.x, dy = Math.max(0, v.y - sk.c.y), dz = v.z - sk.c.z;
-      const rho = Math.sqrt((dx / sk.r.x) ** 2 + (dy / sk.r.y) ** 2 + (dz / sk.r.z) ** 2) / k;
+      let rho = Math.sqrt((dx / sk.r.x) ** 2 + (dy / sk.r.y) ** 2 + (dz / sk.r.z) ** 2) / k;
+      if (rho > 1 && v.y < line) {
+        // unterhalb der Kante (sichtbar) nicht unter die Haut drücken: Abstand der Haut in dieser Richtung (plus etwas Luft) ist die Untergrenze
+        const len = Math.hypot(dx, dy, dz);
+        let skinR = 0;
+        for (let j = 0; j < P.length; j += 3) {
+          const qx = P[j] - sk.c.x, qy = Math.max(0, P[j + 1] - sk.c.y), qz = P[j + 2] - sk.c.z, ql = Math.hypot(qx, qy, qz);
+          if (!ql) continue;
+          const cos = (qx * dx + qy * dy + qz * dz) / (ql * len);
+          if (cos > 0.96) skinR = Math.max(skinR, ql * cos);
+        }
+        if (skinR) rho = Math.min(rho, len / (skinR + sk.H * 0.025));
+      }
       if (rho > 1) { const f = 1 - w + w / rho; v.x = sk.c.x + dx * f; v.z = sk.c.z + dz * f; if (v.y > sk.c.y) v.y = sk.c.y + dy * f; }
     }
     inv.copy(Mi).invert(); v.applyMatrix4(inv);
