@@ -37,9 +37,9 @@ function flightTexture(d: DartSetup, back = false) {
   if (d.flightDesign === "stripe") { ctx.fillRect(9, -FW, 5, FW); ctx.fillStyle = "#fff"; ctx.fillRect(16, -FW, 2, FW); }
   if (d.flightDesign === "flame") ctx.fill(new Path2D("M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 Z"));
   if (d.flightDesign === "target") { ctx.lineWidth = 2; [12, 8, 4].forEach((r, i) => { ctx.strokeStyle = i % 2 ? "#fff" : d.flightColor2; ctx.beginPath(); ctx.arc(11, -6, r, 0, Math.PI * 2); ctx.stroke(); }); }
-  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, FLIGHT_LEN, 1.6); ctx.font = "8px 'Kaushan Script', cursive"; ctx.textAlign = "center";
+  if (d.flightDesign === "club26") { ctx.fillRect(0, -2.5, FLIGHT_LEN, 1.6); ctx.font = "6.6px 'Kaushan Script', cursive"; ctx.textAlign = "center";
     // Rückseite: Schrift an der Stelle spiegeln, damit sie auch von der anderen Seite richtig herum steht
-    if (back) { ctx.save(); ctx.translate(0, -8.5); ctx.scale(1, -1); ctx.fillText("26", 9, 3); ctx.restore(); } else ctx.fillText("26", 9, -5.5); }
+    if (back) { ctx.save(); ctx.translate(0, -6.6); ctx.scale(1, -1); ctx.fillText("26", 9.6, 2.6); ctx.restore(); } else ctx.fillText("26", 9.6, -4); }
   ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 0.5; ctx.stroke(p);
   return tex(c);
 }

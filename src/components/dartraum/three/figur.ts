@@ -125,7 +125,10 @@ const BUILD_SHAPE: Record<string, Shape> = {
   // leicht muskulös: etwas kräftigere Arme und Brust, schmale Taille, Beine nur wenig stärker (kein Bodybuilder)
   athletic: { Arm: 1.2, ForeArm: 1.12, Shoulder: 1.18, Spine: 0.97, Spine1: 1.06, Spine2: 1.2, Hips: 0.98, UpLeg: 1.07, Leg: 1.07, Neck: 1.1 },
   // kräftig: das Gewicht sitzt vor allem am Bauch und Oberkörper, Oberschenkel nur etwas dicker
-  heavy: { Arm: 1.32, ForeArm: 1.16, Shoulder: 1.18, Spine: 1.62, Spine1: 1.55, Spine2: 1.36, Hips: 1.28, UpLeg: 1.15, Leg: 1.06, Neck: 1.28, belly: 0.3 },
+  heavy: { Arm: 1.32, ForeArm: 1.16, Shoulder: 1.18, Spine: 1.5, Spine1: 1.55, Spine2: 1.36, Hips: 1.38, UpLeg: 1.15, Leg: 1.06, Neck: 1.28, belly: 0.3 },
+  // Frau kräftig: weicher, ohne Stufe zwischen Taille und Hüfte (die Frauenfigur hat schon eine schmale Taille)
+  heavy_f: { Arm: 1.25, ForeArm: 1.12, Shoulder: 1.1, Spine: 1.3, Spine1: 1.3, Spine2: 1.2, Hips: 1.28, UpLeg: 1.12, Leg: 1.05, Neck: 1.18, belly: 0.16 },
+  athletic_f: { Arm: 1.15, ForeArm: 1.1, Shoulder: 1.1, Spine: 1.0, Spine1: 1.03, Spine2: 1.1, Hips: 1.0, UpLeg: 1.06, Leg: 1.06, Neck: 1.05 },
 };
 /** Arme etwas abspreizen, damit die Hände nicht im Körper stecken */
 const ARM_OUT: Record<string, number> = { slim: 0, normal: 0, athletic: 0.09, heavy: 0.17 };
@@ -176,7 +179,7 @@ function shapeBody(m: THREE.SkinnedMesh, b: Shape, fem: boolean, headScale = HEA
       const tw = ww("Spine") + ww("Spine1") + ww("Hips") + ww("Spine2") * 0.5;
       const zf = (acc.z - cz) * front;
       if (tw > 0 && zf > -sw * 0.1) {
-        const dy = (acc.y - bellyY) / (sw * 0.55), dx = (acc.x - cx) / (sw * 0.6);
+        const dy = (acc.y - bellyY) / (sw * 0.55), dx = (acc.x - cx) / (sw * 0.8);
         acc.z += front * b.belly * sw * Math.exp(-dy * dy - dx * dx) * Math.min(1, tw) * Math.min(1, (zf + sw * 0.1) / (sw * 0.2));
       }
     }
@@ -491,7 +494,7 @@ export function buildPlayer(assets: Assets, look: Look, name: string): Player {
     const qh = dressQuat(model, look, name, track);
     if (qh) { buildQuatGlasses(qh, look.glasses, track); buildQuatHat(qh, look.hat, look.hatColor, track); }
     // Statur: Oberkörper und Beine entlang der Knochen verformen (Kopf bleibt, die Frauenfigur hat ihre Form schon)
-    const shape = BUILD_SHAPE[look.build];
+    const shape = (look.gender === "f" && BUILD_SHAPE[`${look.build}_f`]) || BUILD_SHAPE[look.build];
     if (shape && Object.keys(shape).length) {
       const parts: THREE.SkinnedMesh[] = [];
       model.traverse((o) => {

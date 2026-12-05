@@ -23,34 +23,37 @@ export function profile(shape: DartSetup["barrel"], t: number): number {
 /** Länge eines Flights in Bild-Einheiten (1 Einheit = 1,25 mm, ein Standard-Flight ist etwa 37 mm lang) */
 export const FLIGHT_LEN = 30;
 
+/** Ecken eines Linienzugs abrunden: r[i] = Radius an Punkt i (0 = spitz lassen) */
+function rounded(pts: [number, number][], r: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  pts.forEach((p, i) => {
+    const rad = r[i] ?? 0;
+    if (!rad || i === 0 || i === pts.length - 1) { out.push(p); return; }
+    const a = pts[i - 1], b = pts[i + 1];
+    const da = Math.hypot(a[0] - p[0], a[1] - p[1]), db = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const ra = Math.min(rad, da / 2), rb = Math.min(rad, db / 2);
+    const s: [number, number] = [p[0] + ((a[0] - p[0]) * ra) / da, p[1] + ((a[1] - p[1]) * ra) / da];
+    const e: [number, number] = [p[0] + ((b[0] - p[0]) * rb) / db, p[1] + ((b[1] - p[1]) * rb) / db];
+    for (let k = 0; k <= 8; k++) { const t = k / 8, u = 1 - t; out.push([u * u * s[0] + 2 * u * t * p[0] + t * t * e[0], u * u * s[1] + 2 * u * t * p[1] + t * t * e[1]]); }
+  });
+  return out;
+}
+
 /**
- * Umriss EINES Flügels, wie man ihn flach von der Seite sieht. x = 0 ist die Hinterkante, x = FLIGHT_LEN die Spitze vorn
- * am Schaft; y ist der Abstand von der Mitte (Schaft) nach außen. Wie bei echten Flights: vorn schmal am Schaft,
- * nach hinten breiter, die Hinterkante ist eine gerade Linie quer zum Pfeil (keine nach hinten ausgezogene Spitze).
+ * Umriss EINES Flügels (die Hälfte des flach ausgebreiteten Flights). x = 0 ist das hintere Ende in der Mitte,
+ * x = FLIGHT_LEN die Spitze vorn am Schaft; y ist der Abstand von der Mitte nach außen.
+ * Vorlage Standard-Flight: vorn spitz (gerade Kanten im 45-Grad-Winkel), dann gerade Seiten parallel zum Pfeil,
+ * hinten runde Ecken und eine flache Spitze nach hinten in der Mitte.
  */
 export function flightOutline(shape: DartSetup["flight"]): [number, number][] {
-  const L = FLIGHT_LEN, r0 = 1.2; // r0: Breite direkt am Schaft
-  const pts: [number, number][] = [];
-  // Vorderkante als Kurve: von vorn (x = L) nach hinten bis zur breitesten Stelle xm, Breite W, Form p (1 = gerade Linie)
-  const lead = (W: number, xm: number, p: number, n = 16) => {
-    for (let i = 0; i <= n; i++) { const t = i / n, x = L - t * (L - xm); pts.push([x, r0 + (W - r0) * (1 - Math.pow(1 - t, p))]); }
-  };
-  // abgerundete hintere Ecke und gerade Hinterkante zurück zum Schaft
-  const back = (W: number, rad = 1) => { pts.push([rad * 0.3, W - rad * 0.3], [0, W - rad], [0, r0]); };
+  const L = FLIGHT_LEN, a = 0.5; // a: Breite direkt an der Mitte
   switch (shape) {
-    case "slim": lead(10.5, 4, 1.9); pts.push([0.8, 10.5]); back(10.5, 0.8); break;
-    case "kite": { // gerade Vorderkante bis zur Ecke, dann schräg nach innen zur kurzen Hinterkante
-      pts.push([L, r0], [11, 13.5], [0, 9.5], [0, r0]); break;
-    }
-    case "pear": { // rundlich: Vorderkante stark gewölbt, breiteste Stelle in der Mitte, hinten wieder etwas schmaler
-      lead(13.5, 12, 2.4); for (let i = 1; i <= 6; i++) { const t = i / 6; pts.push([12 * (1 - t), 13.5 - 2.5 * t * t]); } pts.push([0, r0]); break;
-    }
-    case "shape": { // kantig: gerade Vorderkante, außen ein Stück gerade, scharfe Ecke hinten
-      pts.push([L, r0], [9, 14]); pts.push([0, 14], [0, r0]); break;
-    }
-    default: lead(14, 3, 1.7); pts.push([1, 14]); back(14); // Standard: groß, fast quadratisch, Vorderkante gewölbt
+    case "slim": return rounded([[L, a], [21.5, 8.8], [4, 8.8], [0, a]], [0, 1.5, 3.5, 0]);
+    case "shape": return rounded([[L, a], [19.5, 11.5], [5, 11.5], [0, a]], [0, 0.6, 1.2, 0]);
+    case "kite": return rounded([[L, a], [10, 12.6], [1.6, 7], [0, a]], [0, 1.2, 1, 0]);
+    case "pear": return rounded([[L, a], [20, 10.5], [11, 13.2], [4.5, 12.5], [0, a]], [0, 6, 5, 3, 0]);
+    default: return rounded([[L, a], [19, 12.4], [5.5, 12.4], [0, a]], [0, 2, 4.5, 0]);
   }
-  return pts;
 }
 
 export function flightPath(shape: DartSetup["flight"], len: number, top: boolean): string {
@@ -90,7 +93,7 @@ export function Dart({ setup, uid }: { setup: DartSetup; uid: string }) {
   const c1 = setup.flightColor, c2 = setup.flightColor2;
   const flightDeco = (top: boolean) => {
     switch (setup.flightDesign) {
-      case "club26": return <><path d={`M0 ${top ? -1.5 : 1.5} L${flightLen} ${top ? -1.5 : 1.5}`} stroke={c2} strokeWidth="2.4" /><text x={flightLen * 0.3} y={top ? -5.5 : 11} textAnchor="middle" fontSize="8.5" fontFamily="var(--font-kaushan), cursive" fill={c2} stroke={OUT} strokeWidth=".4" paintOrder="stroke">26</text></>;
+      case "club26": return <><path d={`M0 ${top ? -1.5 : 1.5} L${flightLen} ${top ? -1.5 : 1.5}`} stroke={c2} strokeWidth="2.4" /><text x={flightLen * 0.32} y={top ? -4 : 9.6} textAnchor="middle" fontSize="6.8" fontFamily="var(--font-kaushan), cursive" fill={c2} stroke={OUT} strokeWidth=".4" paintOrder="stroke">26</text></>;
       case "flame": return <path d="M0 -18 C6 -10 4 -6 10 -2 C8 -8 14 -10 12 -16 C18 -10 18 -4 22 0 C18 4 18 10 12 16 C14 10 8 8 10 2 C4 6 6 10 0 18 Z" fill={c2} />;
       case "stripe": return <><rect x="9" y="-18" width="5" height="36" fill={c2} /><rect x="16" y="-18" width="2" height="36" fill="#fff" opacity=".8" /></>;
       case "target": return <g>{[13, 9, 5].map((r, i) => <circle key={r} cx="11" cy="0" r={r} fill="none" stroke={i % 2 ? "#fff" : c2} strokeWidth="2.2" />)}</g>;
