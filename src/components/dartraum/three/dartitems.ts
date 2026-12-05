@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { DEFAULT_LOOK, type DartSetup } from "@/lib/dartraum/catalog";
 import { CYAN, GOLD, PINK, boardTexture, fonts, neonText, shade, signTexture } from "./textures";
 import { boardRugTexture } from "./roomtex";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { buildDart } from "./character";
 import type { Builder, Ctx } from "./items";
 
@@ -11,16 +12,32 @@ import type { Builder, Ctx } from "./items";
 export interface Screen { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture }
 
 const goldM = (h: Parameters<Builder>[0]) => h.M(GOLD, { metalness: 0.9, roughness: 0.25 });
-const cup = (h: Parameters<Builder>[0], m: THREE.Material, x: number, y: number, z: number, s = 1) => {
-  const pts = [[0, 0], [0.06, 0], [0.06, 0.02], [0.02, 0.04], [0.015, 0.12], [0.07, 0.17], [0.08, 0.26], [0.0, 0.25]].map(([r, yy]) => new THREE.Vector2(r * s, yy * s));
-  const o = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), m); o.position.set(x, y, z); o.castShadow = true; h.add(o); return o;
-};
 const darts = (c: Ctx): DartSetup => c.info.darts ?? DEFAULT_LOOK.darts;
-/** Ein Pfeil, Spitze nach unten (tipDown) oder oben */
-const dart = (h: Parameters<Builder>[0], d: DartSetup, x: number, y: number, z: number, tipDown = true, scale = 1.3) => {
-  const g = buildDart(d, scale); if (tipDown) g.rotation.x = Math.PI; g.position.set(x, y, z); h.add(g); return g;
+/** Länge vom Flight-Ende bis zur Spitze (die Spitze zeigt bei buildDart nach +y) */
+const tipLen = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g).max.y;
+/** Ein Pfeil, dessen Spitze bei (x, y, z) sitzt und in Richtung (dx, dy, dz) zeigt */
+const dartAt = (h: Parameters<Builder>[0], d: DartSetup, x: number, y: number, z: number, dx: number, dy: number, dz: number, scale = 1.3) => {
+  const g = buildDart(d, scale), L = tipLen(g), dir = new THREE.Vector3(dx, dy, dz).normalize();
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  g.position.set(x, y, z).addScaledVector(dir, -L); h.add(g); return g;
 };
-const glass = (h: Parameters<Builder>[0]) => h.M("#cfe8f5", { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
+/** Drei Sätze für Sammlungen: der eigene und zwei Varianten */
+const dartSets = (d: DartSetup): DartSetup[] => [d, { ...d, finish: d.finish === "gold" ? "silver" : "gold", flightColor: "#1f8f9c", flightColor2: "#ffffff" }, { ...d, finish: "black", flightColor: "#b8282e", flightColor2: "#111111" }];
+/** Pokal: Sockel, Fuß, Schale mit zwei Henkeln */
+const trophy = (h: Parameters<Builder>[0], m: THREE.Material, x: number, y: number, z: number, s = 1) => {
+  const base = h.M("#17141c", { roughness: 0.4 });
+  h.box(0.09 * s, 0.03 * s, 0.09 * s, base, x, y, z, 0.004);
+  h.box(0.065 * s, 0.025 * s, 0.065 * s, base, x, y + 0.03 * s, z, 0.004);
+  const y0 = y + 0.055 * s;
+  const pts = [[0.026, 0], [0.026, 0.006], [0.01, 0.014], [0.007, 0.05], [0.016, 0.058], [0.008, 0.064], [0.022, 0.072], [0.042, 0.095], [0.052, 0.13], [0.055, 0.16], [0.05, 0.16]].map(([r, yy]) => new THREE.Vector2(r * s, yy * s));
+  const cupM = h.M("#fff"); cupM.copy(m as THREE.MeshStandardMaterial); cupM.side = THREE.DoubleSide;
+  const o = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), cupM); o.position.set(x, y0, z); o.castShadow = true; h.add(o);
+  for (const sx of [-1, 1]) {
+    const hd = new THREE.Mesh(new THREE.TorusGeometry(0.022 * s, 0.004 * s, 6, 16, Math.PI), m);
+    hd.rotation.z = -sx * Math.PI / 2; hd.position.set(x + sx * 0.048 * s, y0 + 0.12 * s, z); h.add(hd);
+  }
+};
+const glass = (h: Parameters<Builder>[0]) => h.M("#cfe8f5", { transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.1, depthWrite: false });
 function screen(c: Ctx, w = 512, hh = 300): Screen {
   const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = hh;
   const tex = c.keep(new THREE.CanvasTexture(canvas)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -76,80 +93,150 @@ export const DART_ITEMS: Record<string, Builder> = {
   },
 
   // ---------------- Dart-Ecke ----------------
+  /** Standfuß mit rundem Holzhalter oben: neun Darts stecken mit der Spitze im Halter, Flights oben */
   dartstand: (h, c) => {
-    const wood = h.M("#3a2416", { roughness: 0.5 });
-    h.cyl(0.2, 0.22, 0.04, h.M("#111", { metalness: 0.4 }), 0, 0.02, 0, 24);
-    h.cyl(0.04, 0.04, 0.95, h.M("#1a1a1a", { metalness: 0.6, roughness: 0.3 }), 0, 0.5, 0, 12);
-    h.cyl(0.17, 0.15, 0.08, wood, 0, 1.0, 0, 24);
-    const d = darts(c);
+    const wood = h.M("#3a2416", { roughness: 0.5 }), steel = h.M("#1a1a1a", { metalness: 0.6, roughness: 0.3 });
+    h.cyl(0.17, 0.19, 0.035, h.M("#111", { metalness: 0.4 }), 0, 0.018, 0, 28);
+    h.cyl(0.02, 0.02, 0.86, steel, 0, 0.465, 0, 12);
+    h.cyl(0.085, 0.085, 0.018, wood, 0, 0.55, 0, 24);
+    // Halter oben: Holzscheibe mit Löchern
+    h.cyl(0.105, 0.1, 0.07, wood, 0, 0.935, 0, 32);
+    const top = 0.97, d = darts(c), hole = h.M("#0c0806");
     for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2, r = 0.1;
-      const g = dart(h, d, Math.cos(a) * r, 1.04, Math.sin(a) * r, false, 1.25); g.rotation.z = Math.cos(a) * 0.12; g.rotation.x = -Math.sin(a) * 0.12;
+      const a = (i / 9) * Math.PI * 2, r = 0.068;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const ho = h.cyl(0.006, 0.006, 0.003, hole, x, top + 0.001, z, 10); ho.castShadow = false;
+      // leicht nach außen gefächert, Spitze steckt 3 cm tief
+      dartAt(h, d, x, top - 0.03, z, -Math.cos(a) * 0.2, -1, -Math.sin(a) * 0.2, 1.55);
     }
   },
+  /** Couchtisch: Holzrahmen, darin ein echtes Board mit schwarzem Rand, oben eine Glasplatte */
   boardtable: (h, c) => {
-    const wood = h.M("#2b1a10", { roughness: 0.45 });
-    h.cyl(0.32, 0.36, 0.04, wood, 0, 0.02, 0, 32);
-    h.cyl(0.07, 0.07, 0.36, wood, 0, 0.22, 0, 16);
-    // Board flach unter Glas
-    const bt = c.keep(boardTexture()); bt.center.set(0.5, 0.5); bt.rotation = Math.PI / 2;
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.03, 64), [h.M("#111"), h.M("#fff", { map: bt, roughness: 0.8 }), h.M("#111")]);
-    top.position.set(0, 0.42, 0); top.castShadow = true; top.receiveShadow = true; h.add(top);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.035, 10, 64), wood); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.44, 0); rim.castShadow = true; h.add(rim);
-    h.cyl(0.56, 0.56, 0.015, glassMat(h), 0, 0.47, 0, 64);
+    const wood = h.M("#3b2414", { roughness: 0.45 }), dark = h.M("#121014", { roughness: 0.8 });
+    const H = 0.46, R = 0.56;
+    // vier schräge Beine und eine Ablage unten
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2, leg = h.box(0.05, H - 0.06, 0.05, wood, Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38, 0.01);
+      leg.rotation.set(Math.sin(a) * 0.08, 0, -Math.cos(a) * 0.08);
+    }
+    h.cyl(0.38, 0.38, 0.025, wood, 0, 0.12, 0, 40);
+    // Rahmen: Außenwand und oberer Ring
+    const side = new THREE.Mesh(new THREE.CylinderGeometry(R, R - 0.01, 0.08, 64, 1, true), wood); side.position.y = H - 0.04; side.castShadow = true; h.add(side);
+    const ringTop = new THREE.Mesh(new THREE.RingGeometry(0.5, R, 64), wood); ringTop.rotation.x = -Math.PI / 2; ringTop.position.y = H; h.add(ringTop);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.03, 64, 1, true), h.M("#24160d", { side: THREE.BackSide })); inner.position.y = H - 0.015; h.add(inner);
+    h.cyl(R, R, 0.02, dark, 0, H - 0.07, 0, 64);
+    // schwarzer Auffangrand, darauf das Board (wie an der Wand, 20 oben)
+    const back = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), dark); back.rotation.x = -Math.PI / 2; back.position.y = H - 0.03; h.add(back);
+    const bt = c.keep(boardTexture()); bt.center.set(0.5, 0.5);
+    const board = new THREE.Mesh(new THREE.CircleGeometry(0.36, 96), h.M("#fff", { map: bt, roughness: 0.85 })); board.rotation.x = -Math.PI / 2; board.position.y = H - 0.025; board.receiveShadow = true; h.add(board);
+    // Glasplatte, liegt auf dem Rahmen
+    const gl = h.cyl(0.555, 0.555, 0.012, h.M("#e8f4fa", { transparent: true, opacity: 0.07, roughness: 0.02, metalness: 0, depthWrite: false }), 0, H + 0.006, 0, 64); gl.castShadow = false;
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.555, 0.006, 6, 64), h.M("#bfe3ef", { transparent: true, opacity: 0.3, roughness: 0.1 })); edge.rotation.x = Math.PI / 2; edge.position.y = H + 0.006; h.add(edge);
     // zwei Gläser drauf
-    h.cyl(0.035, 0.03, 0.12, h.M("#f6c44a", { transparent: true, opacity: 0.85, roughness: 0.1 }), 0.25, 0.54, 0.12, 12);
-    h.cyl(0.035, 0.03, 0.12, h.M("#3a1d10", { transparent: true, opacity: 0.85, roughness: 0.1 }), -0.2, 0.54, -0.18, 12);
+    h.cyl(0.035, 0.03, 0.12, h.M("#f6c44a", { transparent: true, opacity: 0.85, roughness: 0.1 }), 0.3, H + 0.072, 0.18, 12);
+    h.cyl(0.035, 0.03, 0.12, h.M("#3a1d10", { transparent: true, opacity: 0.85, roughness: 0.1 }), -0.26, H + 0.072, -0.22, 12);
   },
+  /** Glasschrank für Darts: unten Schubladen, oben drei beleuchtete Ebenen mit Darts im Ständer und offenen Dart-Koffern */
   vitrine: (h, c) => {
-    const frame = h.M("#1b1820", { roughness: 0.35, metalness: 0.3 });
-    const W = 1.05, D = 0.46, H = 1.85;
-    h.box(W, 0.12, D, frame, 0, 0, 0, 0.01); h.box(W, 0.06, D, frame, 0, H - 0.06, 0, 0.01);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) h.box(0.04, H, 0.04, frame, sx * (W / 2 - 0.02), 0, sz * (D / 2 - 0.02), 0.005);
-    h.box(W, H, 0.02, h.M("#2a2533"), 0, 0, -D / 2 + 0.01, 0);
-    const shelfM = glassMat(h);
-    const d = darts(c);
-    [0.55, 1.0, 1.42].forEach((y, row) => {
-      h.box(W - 0.06, 0.015, D - 0.06, shelfM, 0, y, 0, 0.003);
-      if (row === 0) for (let i = 0; i < 3; i++) { const g = dart(h, d, -0.3 + i * 0.3, y + 0.03, 0, false, 1.4); g.rotation.z = Math.PI / 2; g.position.x -= 0.1; }
-      if (row === 1) ["#d63ce0", "#5fe3f0", "#ffd23f", "#ff3b5c", "#3ee08a"].forEach((col, i) => {
-        const f = new THREE.Mesh(new THREE.CircleGeometry(0.06, 4), h.M(col, { side: THREE.DoubleSide })); f.scale.set(0.8, 1.3, 1); f.position.set(-0.36 + i * 0.18, y + 0.1, -0.05); h.add(f);
-      });
-      if (row === 2) { cup(h, goldM(h), -0.25, y + 0.01, 0, 0.9); cup(h, h.M("#c9ccd4", { metalness: 0.9, roughness: 0.25 }), 0.15, y + 0.01, 0, 0.75); }
-    });
-    // Glas vorne und an den Seiten
-    h.box(W - 0.04, H - 0.18, 0.01, glassMat(h), 0, 0.12, D / 2 - 0.01, 0);
-    for (const sx of [-1, 1]) h.box(0.01, H - 0.18, D - 0.04, glassMat(h), sx * (W / 2 - 0.01), 0.12, 0, 0);
-    h.box(W - 0.1, 0.015, 0.015, h.glow("#fff3d8", 2.5), 0, H - 0.09, D / 2 - 0.06, 0.003);
-    const l = new THREE.PointLight("#fff1d6", 0.6, 1.8, 1.8); l.position.set(0, H - 0.2, 0.1); h.add(l);
-  },
-  trophycase: (h, c) => {
-    const frame = h.M("#5a3a22", { roughness: 0.45 });
-    const W = 0.75, D = 0.5, H = 2.0;
-    h.box(W, 0.14, D, frame, 0, 0, 0, 0.01); h.box(W, 0.08, D, frame, 0, H - 0.08, 0, 0.01);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) h.box(0.035, H, 0.035, frame, sx * (W / 2 - 0.02), 0, sz * (D / 2 - 0.02), 0.005);
-    h.box(W, H, 0.02, h.M("#20141a"), 0, 0, -D / 2 + 0.01, 0);
-    const n = Math.max(0, Math.min(9, c.info.trophies ?? 0)), medals = Math.min(6, c.info.medals ?? 0);
-    const gm = goldM(h), sm = h.M("#c9ccd4", { metalness: 0.9, roughness: 0.25 });
-    [0.5, 0.95, 1.4].forEach((y, row) => {
-      h.box(W - 0.05, 0.015, D - 0.05, glassMat(h), 0, y, 0, 0.003);
-      for (let i = 0; i < 3; i++) {
-        const k = row * 3 + i;
-        if (k < n) cup(h, k % 3 === 2 ? sm : gm, -0.2 + i * 0.2, y + 0.015, 0, row === 2 ? 1.15 : 0.95);
+    const frame = h.M("#1b1820", { roughness: 0.35, metalness: 0.3 }), wood = h.M("#2a1a10", { roughness: 0.5 });
+    const W = 1.05, D = 0.46, H = 1.85, B = 0.72;
+    // Unterschrank mit zwei Schubladen
+    h.box(W, B, D, wood, 0, 0, 0, 0.015);
+    for (const y of [0.08, 0.4]) { h.box(W - 0.08, 0.26, 0.02, h.M("#3a2416", { roughness: 0.45 }), 0, y, D / 2, 0.01); h.box(0.16, 0.02, 0.025, goldM(h), 0, y + 0.13, D / 2 + 0.015, 0.005); }
+    // Glasaufsatz
+    h.box(W, 0.06, D, frame, 0, H - 0.06, 0, 0.01);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) h.box(0.035, H - B, 0.035, frame, sx * (W / 2 - 0.02), B, sz * (D / 2 - 0.02), 0.005);
+    h.box(W - 0.02, H - B, 0.02, h.M("#121016", { roughness: 0.8 }), 0, B, -D / 2 + 0.012, 0);
+    const d = darts(c), sets = dartSets(d);
+    const levels = [B + 0.01, 1.1, 1.46];
+    levels.forEach((y, row) => {
+      if (row > 0) h.box(W - 0.06, 0.012, D - 0.06, glass(h), 0, y - 0.012, 0, 0.003);
+      if (row === 0) {
+        // zwei offene Dart-Koffer, schräg aufgestellt, je drei Darts im Schaumstoff
+        for (const [i, x] of [-0.25, 0.25].entries()) {
+          const g = new THREE.Group(); g.position.set(x, y, 0.02); g.rotation.x = -0.9; h.add(g);
+          const k = (o: THREE.Mesh) => { o.castShadow = true; g.add(o); return o; };
+          const shell = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.2, 0.035, 2, 0.008), h.M("#111114", { roughness: 0.5 })); shell.position.set(0, 0.1, 0); k(shell);
+          const foam = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.17), h.M("#3a3a42", { roughness: 1 })); foam.position.set(0, 0.1, 0.018); k(foam);
+          for (let j = 0; j < 3; j++) {
+            const s = sets[(i + 1) % sets.length];
+            const dd = buildDart(s, 1.25), L = tipLen(dd);
+            dd.rotation.z = -Math.PI / 2; dd.position.set(-L / 2, 0.05 + j * 0.05, 0.026); g.add(dd);
+          }
+          // Deckel steht hinten offen
+          const lid = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.2, 0.025, 2, 0.008), h.M("#111114", { roughness: 0.5 })); lid.position.set(0, 0.3, -0.03); lid.rotation.x = -0.35; k(lid);
+        }
+      }
+      if (row === 1) {
+        // drei kleine Ständer, Darts mit der Spitze im Block
+        sets.forEach((s, i) => {
+          const x = -0.32 + i * 0.32;
+          h.box(0.14, 0.05, 0.08, h.M("#e9ecf2", { transparent: true, opacity: 0.55, roughness: 0.05 }), x, y, 0, 0.008);
+          for (let j = 0; j < 3; j++) dartAt(h, s, x + (j - 1) * 0.035, y + 0.035, 0, (j - 1) * 0.18, -1, 0, 1.2);
+        });
+      }
+      if (row === 2) {
+        // oben: Lieblings-Satz auf einem Podest, daneben zwei Satz-Boxen
+        h.box(0.3, 0.06, 0.18, h.M("#15121a", { roughness: 0.4 }), 0, y, 0, 0.008);
+        for (let j = 0; j < 3; j++) dartAt(h, d, (j - 1) * 0.06, y + 0.045, 0, (j - 1) * 0.25, -1, 0, 1.3);
+        for (const sx of [-1, 1]) {
+          h.box(0.16, 0.05, 0.1, h.M(sx < 0 ? "#1d2a44" : "#3a1a2a", { roughness: 0.6 }), sx * 0.36, y, 0, 0.006);
+          h.box(0.16, 0.012, 0.1, goldM(h), sx * 0.36, y + 0.05, 0, 0.003);
+        }
       }
     });
-    // Medaillen hängen an der Rückwand
-    for (let i = 0; i < medals; i++) {
-      const med = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.01, 20), gm); med.rotation.x = Math.PI / 2; med.position.set(-0.25 + i * 0.1, 1.85, -D / 2 + 0.03); h.add(med);
-    }
+    // Glastür vorne und Glas an den Seiten
+    h.box(W - 0.04, H - B - 0.06, 0.01, glass(h), 0, B, D / 2 - 0.01, 0);
+    for (const sx of [-1, 1]) h.box(0.01, H - B - 0.06, D - 0.04, glass(h), sx * (W / 2 - 0.01), B, 0, 0);
+    h.box(0.015, 0.14, 0.02, goldM(h), W / 2 - 0.08, 1.2, D / 2 + 0.005, 0.004);
+    h.box(W - 0.1, 0.012, 0.015, h.glow("#fff3d8", 2.5), 0, H - 0.08, D / 2 - 0.05, 0.003);
+    const l = new THREE.PointLight("#fff1d6", 0.6, 1.8, 1.8); l.position.set(0, H - 0.2, 0.1); h.add(l);
+  },
+  /** Pokal-Vitrine: Holzschrank, oben Glas mit Sockeln. Gewonnene Pokale stehen auf den Sockeln, Medaillen hängen hinten. */
+  trophycase: (h, c) => {
+    const frame = h.M("#5a3a22", { roughness: 0.45 }), velvet = h.M("#1c2442", { roughness: 1 });
+    const W = 0.8, D = 0.5, H = 2.05, B = 0.6;
+    // Unterschrank mit zwei Türen
+    h.box(W, B, D, frame, 0, 0, 0, 0.015);
+    for (const sx of [-1, 1]) { h.box(W / 2 - 0.04, B - 0.1, 0.02, h.M("#6b4528", { roughness: 0.45 }), sx * (W / 4), 0.05, D / 2, 0.01); h.cyl(0.012, 0.012, 0.03, goldM(h), sx * 0.04, B / 2, D / 2 + 0.02, 10).rotation.x = Math.PI / 2; }
+    // Aufsatz: Rahmen, Rückwand Samt, Kopfteil mit Schild
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) h.box(0.035, H - B, 0.035, frame, sx * (W / 2 - 0.02), B, sz * (D / 2 - 0.02), 0.005);
+    h.box(W - 0.02, H - B, 0.02, velvet, 0, B, -D / 2 + 0.012, 0);
+    h.box(W + 0.04, 0.16, D + 0.02, frame, 0, H - 0.16, 0, 0.012);
+    const f = fonts();
+    const sign = c.keep(signTexture((ctx, w, hh) => { ctx.fillStyle = "#c9a24a"; ctx.fillRect(0, 0, w, hh); ctx.fillStyle = "#3a2410"; ctx.textAlign = "center"; ctx.font = `700 64px ${f.display}`; ctx.fillText("TROPHÄEN", w / 2, hh / 2 + 22); }, 512, 110));
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.1), h.M("#fff", { map: sign, metalness: 0.5, roughness: 0.35 })); sp.position.set(0, H - 0.08, D / 2 + 0.012); h.add(sp);
+    const n = Math.max(0, Math.min(6, c.info.trophies ?? 0)), medals = Math.min(5, c.info.medals ?? 0);
+    const gm = goldM(h), sm = h.M("#c9ccd4", { metalness: 0.9, roughness: 0.25 }), bm = h.M("#b8763a", { metalness: 0.85, roughness: 0.3 });
+    const plinth = h.M("#e6e1d8", { roughness: 0.35 }), plate = h.M("#c9a24a", { metalness: 0.7, roughness: 0.3 });
+    // zwei Glasböden mit je drei Sockeln (der große Pokal steht oben in der Mitte)
+    const rows = [B + 0.01, 1.08];
+    rows.forEach((y, row) => {
+      if (row > 0) h.box(W - 0.05, 0.012, D - 0.05, glass(h), 0, y - 0.012, 0, 0.003);
+      for (let i = 0; i < 3; i++) {
+        const k = row * 3 + i, x = -0.24 + i * 0.24, ph = 0.05 + (i === 1 ? 0.04 : 0);
+        h.box(0.16, ph, 0.16, plinth, x, y, 0.02, 0.006);
+        h.box(0.09, 0.025, 0.004, plate, x, y + ph * 0.3, 0.102, 0.002);
+        if (k < n) trophy(h, k === 0 ? gm : k % 3 === 2 ? bm : k % 2 ? sm : gm, x, y + ph, 0.02, (i === 1 ? 1.25 : 1.0) * (row === 0 ? 1.15 : 1));
+      }
+    });
     if (n === 0) {
-      const f = fonts();
-      const t = c.keep(signTexture((ctx, w, hh) => { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.textAlign = "center"; ctx.font = `italic 40px ${f.display}`; ctx.fillText("Platz für", w / 2, hh / 2 - 6); ctx.fillText("Pokale", w / 2, hh / 2 + 40); }, 256, 160));
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.31), h.M("#fff", { map: t, transparent: true })); p.position.set(0, 1.15, -D / 2 + 0.03); h.add(p);
+      // noch kein Pokal: Kärtchen auf dem mittleren Sockel
+      const t = c.keep(signTexture((ctx, w, hh) => { ctx.fillStyle = "#f4efe3"; ctx.fillRect(0, 0, w, hh); ctx.fillStyle = "#3a2410"; ctx.textAlign = "center"; ctx.font = `600 34px ${f.display}`; ctx.fillText("Platz für", w / 2, 62); ctx.fillText("deinen ersten", w / 2, 104); ctx.fillText("Pokal", w / 2, 146); }, 256, 180));
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.09), h.M("#fff", { map: t })); card.position.set(0, B + 0.01 + 0.09 + 0.045, 0.03); card.rotation.x = -0.25; h.add(card);
     }
-    h.box(W - 0.04, H - 0.22, 0.01, glassMat(h), 0, 0.14, D / 2 - 0.01, 0);
-    for (const sx of [-1, 1]) h.box(0.01, H - 0.22, D - 0.04, glassMat(h), sx * (W / 2 - 0.01), 0.14, 0, 0);
-    const l = new THREE.PointLight("#fff1d6", 0.7, 2, 1.8); l.position.set(0, H - 0.25, 0.1); h.add(l);
+    // Medaillen am Band an der Rückwand (oberes Fach)
+    for (let i = 0; i < medals; i++) {
+      const x = -0.26 + i * 0.13, y = 1.62;
+      const band = h.M(i % 2 ? PINK : CYAN);
+      for (const s of [-1, 1]) { const b = h.box(0.022, 0.16, 0.004, band, x + s * 0.016, y + 0.02, -D / 2 + 0.03, 0.002); b.rotation.z = s * 0.2; }
+      const med = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.008, 24), i % 3 === 2 ? sm : gm); med.rotation.x = Math.PI / 2; med.position.set(x, y, -D / 2 + 0.035); h.add(med);
+    }
+    // Glas vorne und an den Seiten, Licht oben
+    h.box(W - 0.04, H - B - 0.16, 0.01, glass(h), 0, B, D / 2 - 0.01, 0);
+    for (const sx of [-1, 1]) h.box(0.01, H - B - 0.16, D - 0.04, glass(h), sx * (W / 2 - 0.01), B, 0, 0);
+    h.box(W - 0.1, 0.012, 0.015, h.glow("#fff3d8", 2.5), 0, H - 0.18, D / 2 - 0.06, 0.003);
+    const l = new THREE.PointLight("#fff1d6", 0.7, 2, 1.8); l.position.set(0, H - 0.3, 0.15); h.add(l);
   },
   /** Pokalregal mit Medaillen (früher fest an der Wand) */
   trophies: (h, c) => {
@@ -157,7 +244,7 @@ export const DART_ITEMS: Record<string, Builder> = {
     h.box(1.75, 0.04, 0.26, h.M("#5a3a22", { roughness: 0.6 }), 0, 1.75, 0.13, 0.01);
     const gm = goldM(h);
     const n = Math.min(5, c.info.trophies ?? 0);
-    for (let i = 0; i < n; i++) cup(h, gm, -0.675 + i * 0.33, 1.79, 0.13);
+    for (let i = 0; i < n; i++) trophy(h, gm, -0.675 + i * 0.33, 1.79, 0.13, 1.3);
     if (n === 0) h.plate(signTexture((ctx, w, hh) => { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.font = `italic 44px ${f.display}`; ctx.textAlign = "center"; ctx.fillText("Platz für Pokale", w / 2, hh / 2 + 14); }, 512, 96), 1.5, 0.28, 0, 1.96, { transparent: true });
     const m = Math.min(14, c.info.medals ?? 0);
     for (let i = 0; i < m; i++) {
@@ -166,28 +253,18 @@ export const DART_ITEMS: Record<string, Builder> = {
       const med = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 20), gm); med.rotation.x = Math.PI / 2; med.position.set(x, y, 0.02); h.add(med);
     }
   },
+  /** Wandhalter: Holzbrett mit Sisal-Leiste, sechs Sätze Darts stecken mit der Spitze darin und schauen heraus */
   dartrack: (h, c) => {
     const wood = h.M("#4a2c18", { roughness: 0.5 });
-    h.box(0.8, 0.3, 0.02, wood, 0, 1.35, 0.01, 0.01);
-    h.box(0.76, 0.04, 0.1, h.M("#2b1a10"), 0, 1.42, 0.06, 0.01);
-    const d = darts(c);
-    for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) dart(h, d, -0.3 + i * 0.12 + (k - 1) * 0.022, 1.47, 0.06 + (k - 1) * 0.012, true, 1.15);
-  },
-  flightframe: (h) => {
-    const cols = ["#d63ce0", "#5fe3f0", "#ffd23f", "#ff3b5c", "#3ee08a", "#ff8a3d", "#8a7bff", "#ffffff", "#1f8f9c", "#e8c25a", "#b8282e", "#2a8a4a"];
-    const t = signTexture((ctx, w, hh) => {
-      ctx.fillStyle = "#14121a"; ctx.fillRect(0, 0, w, hh);
-      cols.forEach((col, i) => {
-        const x = 70 + (i % 4) * 124, y = 90 + Math.floor(i / 4) * 120;
-        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = col;
-        // Standard-Flight: vier Flügel, die nach hinten spitz zulaufen
-        for (let k = 0; k < 4; k++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, -8); ctx.quadraticCurveTo(46, -44, 50, -50); ctx.quadraticCurveTo(44, -46, 8, -10); ctx.closePath(); ctx.fill(); }
-        ctx.restore();
-      });
-    }, 512, 360);
-    h.box(0.9, 0.64, 0.04, h.M("#0b0b0e", { roughness: 0.4 }), 0, 1.28, 0.02, 0.01);
-    h.plate(t, 0.82, 0.56, 0, 1.6).position.z = 0.045;
+    h.box(0.8, 0.34, 0.025, wood, 0, 1.3, 0.0125, 0.01);
+    h.box(0.74, 0.11, 0.035, h.M("#b9a37a", { roughness: 1 }), 0, 1.41, 0.025 + 0.0175, 0.008);
+    for (const y of [1.33, 1.6]) h.box(0.74, 0.012, 0.012, goldM(h), 0, y, 0.03, 0.003);
+    const sets = dartSets(darts(c));
+    for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) {
+      const x = -0.3 + i * 0.12 + (k - 1) * 0.026, y = 1.465 + (k === 1 ? 0.015 : -0.005);
+      // Spitze 1,5 cm in der Leiste, Pfeil schaut schräg nach oben heraus
+      dartAt(h, sets[i % sets.length], x, y, 0.06 - 0.015, (k - 1) * 0.08, -0.3, -1, 1.15);
+    }
   },
   checkoutchart: (h) => {
     const f = fonts();

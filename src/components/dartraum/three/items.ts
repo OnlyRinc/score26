@@ -11,7 +11,7 @@ import { DART_ITEMS, type Screen } from "./dartitems";
 
 export const BOARD_POS = new THREE.Vector3(4, 1.73, 0.06);
 export const OCHE = 2.37;
-export const STAGE_RECT = { x0: 2.6, x1: 5.4, z0: 0, z1: 5.2, h: 0.1 };
+export const STAGE_RECT = { x0: 2.8, x1: 5.2, z0: 0, z1: 3.9, h: 0.1 };
 const WALL_H = 3.1;
 
 /** Möbel aus Quaternius "Ultimate House Interior" (CC0), passend zur Quaternius-Figur. Das Paket ist etwa doppelt so groß wie in Metern. */
@@ -32,7 +32,10 @@ const QUAT_FURNITURE: Record<string, { n: string; s: number | [number, number, n
 };
 
 export interface ItemsInfo { name: string; trophies?: number; medals?: number; darts?: DartSetup; jersey?: Jersey }
-export interface Ctx { kit?: THREE.Object3D; info: ItemsInfo; W: number; D: number; cur?: Placed; screens: Map<string, Screen>; keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
+export interface Ctx { kit?: THREE.Object3D; info: ItemsInfo; W: number; D: number; cur?: Placed; screens: Map<string, Screen>;
+  /** Board, an dem gerade Zubehör gebaut wird, und (Sponsorenwand) wie weit sie nach links/rechts reicht */
+  target?: BoardSpot; span?: { l: number; r: number; endL: boolean; endR: boolean };
+  keep: <T extends { dispose: () => void }>(x: T) => T; anims: ((t: number) => void)[] }
 
 function helpers(g: THREE.Group, c: Ctx) {
   const M = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => c.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o }));
@@ -265,28 +268,73 @@ const FIXED: Record<string, Builder> = {
     h.box(W - 0.1, 0.03, 0.03, h.glow(PINK, 2.5), W / 2, WALL_H - 0.08, 0.065, 0.01);
     const fill = new THREE.PointLight(PINK, 2.5, 7, 1.5); fill.position.set(1.5, 2.4, D - 1.5); h.add(fill);
   },
-  stage: (h) => {
-    const S = STAGE_RECT;
-    h.box(S.x1 - S.x0, S.h, S.z1 - S.z0, h.M("#1a1622", { roughness: 0.3, metalness: 0.2 }), (S.x0 + S.x1) / 2, 0, (S.z0 + S.z1) / 2, 0.01);
-    h.box(S.x1 - S.x0, 0.03, 0.03, h.glow(PINK, 3), (S.x0 + S.x1) / 2, S.h - 0.03, S.z1 - 0.015, 0.005);
-    h.box(0.03, 0.03, S.z1 - S.z0, h.glow(PINK, 3), S.x1 - 0.015, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
-    h.box(0.03, 0.03, S.z1 - S.z0, h.glow(PINK, 3), S.x0 + 0.015, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
+  /** Bühne: Podest mit Stufe vorne, Leuchtkanten, Laufteppich und eigener Abwurflinie oben drauf */
+  stage: (h, c) => {
+    const S = STAGE_RECT, t = c.target, oche = t ? t.oche : OCHE + 0.08, cx = (S.x0 + S.x1) / 2, w = S.x1 - S.x0;
+    const top = h.M("#2c2733", { roughness: 0.3, metalness: 0.15 }), skirt = h.M("#0b0a10", { roughness: 0.6 });
+    h.box(w, S.h - 0.01, S.z1 - S.z0, skirt, cx, 0, (S.z0 + S.z1) / 2, 0.005);
+    h.box(w, 0.012, S.z1 - S.z0, top, cx, S.h - 0.012, (S.z0 + S.z1) / 2, 0.004);
+    // Stufe vorne über die ganze Breite
+    h.box(w - 0.4, S.h / 2, 0.32, top, cx, 0, S.z1 + 0.16, 0.005);
+    // Laufteppich vom Board bis vor die Stufe, Abwurflinie oben auf der Bühne
+    h.box(1.5, 0.006, oche + 0.45, h.M("#4a1020", { roughness: 1 }), cx, S.h, (oche + 0.45) / 2, 0);
+    h.box(0.9, 0.012, 0.04, h.glow(CYAN, 2.2), cx, S.h + 0.004, oche, 0.004);
+    // Leuchtkanten vorne (auch an der Stufe) und an den Seiten
+    const led = h.glow(PINK, 3);
+    h.box(w, 0.025, 0.025, led, cx, S.h - 0.03, S.z1 - 0.0125, 0.005);
+    h.box(w - 0.4, 0.02, 0.02, led, cx, S.h / 2 - 0.025, S.z1 + 0.31, 0.005);
+    for (const x of [S.x0 + 0.0125, S.x1 - 0.0125]) h.box(0.025, 0.025, S.z1 - S.z0, led, x, S.h - 0.03, (S.z0 + S.z1) / 2, 0.005);
+    // Schriftzug vorne an der Bühne
+    const f = fonts();
+    const tx = signTexture((ctx, cw, ch) => { ctx.clearRect(0, 0, cw, ch); ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.font = `700 74px ${f.display}`; ctx.fillText("SCORE26", cw / 2, ch / 2 + 26); }, 512, 110);
+    h.plate(tx, 0.36, 0.077, cx + w / 2 - 0.35, S.h / 2, { transparent: true, emissive: "#ffffff", emissiveMap: tx, emissiveIntensity: 0.5 }).position.z = S.z1 + 0.002;
   },
-  spots: (h) => {
-    for (const [x, col] of [[2.9, "#ffffff"], [5.1, "#ffe0ff"]] as const) {
-      const head = h.cyl(0.1, 0.07, 0.2, h.M("#111", { metalness: 0.6 }), x, WALL_H - 0.15, 1.2, 12); head.rotation.x = 0.5;
-      const s = new THREE.SpotLight(col, 6, 9, 0.38, 0.7, 1.4); s.position.set(x, WALL_H - 0.2, 1.3); s.target.position.set(BOARD_POS.x, 0, OCHE + 0.3); h.add(s); h.add(s.target);
+  /** Scheinwerfer: Traverse unter der Decke vor dem Board, zwei Strahler mit sichtbarem Lichtkegel (einer aufs Board, einer auf den Werfer) */
+  spots: (h, c) => {
+    const t = c.target, bx = BOARD_POS.x, oche = t ? t.oche : OCHE + 0.08;
+    const zT = 1.5, yT = WALL_H - 0.35, metal = h.M("#2a2a30", { metalness: 0.8, roughness: 0.35 });
+    // Traverse: vier Rohre mit Querstreben, an zwei Seilen von der Decke
+    for (const [dy, dz] of [[0, -0.12], [0, 0.12], [0.24, -0.12], [0.24, 0.12]]) h.cyl(0.015, 0.015, 2.1, metal, bx, yT + dy, zT + dz, 8).rotation.z = Math.PI / 2;
+    for (let i = 0; i <= 7; i++) { const x = bx - 1.05 + i * 0.3; for (const dz of [-0.12, 0.12]) h.cyl(0.007, 0.007, 0.24, metal, x, yT + 0.12, zT + dz, 6); h.cyl(0.007, 0.007, 0.24, metal, x, yT, zT, 6).rotation.x = Math.PI / 2; }
+    for (const sx of [-0.8, 0.8]) h.cyl(0.004, 0.004, WALL_H - yT - 0.24, metal, bx + sx, (WALL_H + yT + 0.24) / 2, zT, 4);
+    const aims: [number, THREE.Vector3, string, boolean][] = [
+      [-0.6, new THREE.Vector3(bx, BOARD_POS.y, 0.06), "#ffffff", false],
+      [0.6, new THREE.Vector3(bx, 1.1, oche + 0.35), "#ffe8d0", true],
+    ];
+    for (const [dx, aim, col, real] of aims) {
+      const pos = new THREE.Vector3(bx + dx, yT - 0.06, zT);
+      // Bügel und Gehäuse, ausgerichtet aufs Ziel
+      h.box(0.05, 0.06, 0.05, metal, pos.x, yT - 0.06, zT, 0.01);
+      const dir = aim.clone().sub(pos).normalize();
+      const head = new THREE.Group(); head.position.copy(pos).addScaledVector(dir, 0.12); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); h.add(head);
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.26, 18), h.M("#111114", { metalness: 0.6, roughness: 0.4 })); can.castShadow = true; head.add(can);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.075, 18), h.glow("#fff6e0", 4)); lens.rotation.x = -Math.PI / 2; lens.position.y = 0.131; head.add(lens);
+      const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 16, Math.PI), metal); yoke.rotation.y = Math.PI / 2; head.add(yoke);
+      // sichtbarer Lichtkegel
+      const len = aim.distanceTo(pos) * 0.9;
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.32, len, 24, 1, true), c.keep(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+      cone.position.y = 0.13 + len / 2; cone.renderOrder = 4; head.add(cone);
+      if (real) {
+        const s = new THREE.SpotLight(col, 5, 9, 0.3, 0.6, 1.4); s.position.copy(pos); s.target.position.copy(aim); h.add(s); h.add(s.target);
+      }
     }
   },
-  sponsorwall: (h) => {
-    const f = fonts();
-    const sp = signTexture((ctx, w, hh) => {
-      ctx.fillStyle = "#0e0b14"; ctx.fillRect(0, 0, w, hh);
-      ctx.font = `700 46px ${f.display}`; ctx.fillStyle = "rgba(255,255,255,.12)";
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 5; x++) ctx.fillText(x % 2 ? "SCORE26" : "CLUB26", x * 230 + (y % 2) * 110 - 40, 60 + y * 90);
-      ctx.strokeStyle = PINK; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, hh - 8);
+  /** Sponsorenwand hinter einem Board. Stehen Boards nebeneinander, gehen die Wände nahtlos ineinander über. */
+  sponsorwall: (h, c) => {
+    const f = fonts(), sp = c.span ?? { l: 1.3, r: 1.3, endL: true, endR: true };
+    const w = sp.l + sp.r, x = BOARD_POS.x + (sp.r - sp.l) / 2, H = 1.85, y = 1.75;
+    const tex = signTexture((ctx, cw, ch) => {
+      ctx.fillStyle = "#0e0b14"; ctx.fillRect(0, 0, cw, ch);
+      ctx.font = `700 46px ${f.display}`; ctx.fillStyle = "rgba(255,255,255,.13)";
+      for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 5; xx++) ctx.fillText(xx % 2 ? "SCORE26" : "CLUB26", xx * 230 + (yy % 2) * 110 - 40, 60 + yy * 90);
     }, 1024, 720);
-    h.plate(sp, 2.6, 1.85, BOARD_POS.x, 1.75, { emissive: "#ffffff", emissiveMap: sp, emissiveIntensity: 0.25 }).position.z = 0.008;
+    // Muster in der Breite wiederholen, damit es bei jeder Breite gleich groß ist
+    tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = w / 2.6; tex.offset.x = (x - w / 2) / 2.6;
+    h.plate(tex, w, H, x, y, { emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.25 }).position.z = 0.008;
+    const led = h.glow(PINK, 2.5);
+    for (const yy of [y - H / 2 - 0.02, y + H / 2 - 0.02]) h.box(w, 0.04, 0.02, led, x, yy, 0.012, 0.004);
+    if (sp.endL) h.box(0.04, H + 0.04, 0.02, led, x - w / 2 + 0.02, y - H / 2 - 0.02, 0.012, 0.004);
+    if (sp.endR) h.box(0.04, H + 0.04, 0.02, led, x + w / 2 - 0.02, y - H / 2 - 0.02, 0.012, 0.004);
   },
 };
 
@@ -325,7 +373,7 @@ export function placeObject(o: THREE.Object3D, p: Placed) {
 }
 
 /** Board-Zubehör, das an jedes Steeldart-Board kommt */
-const PER_BOARD = new Set(["surround", "mat", "cabinet", "ledring"]);
+const PER_BOARD = new Set(["surround", "mat", "cabinet", "ledring", "spots", "sponsorwall"]);
 
 export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D | undefined, info: ItemsInfo): BuiltItems {
   const group = new THREE.Group();
@@ -348,10 +396,19 @@ export function buildItems(layout: Placed[], cfg: RoomCfg, kit: THREE.Object3D |
     if (def.fixed) {
       // Zubehör ist um das Board bei x = 4 gebaut: für jedes Board an seine Stelle schieben
       const targets = PER_BOARD.has(p.id) ? spots.filter((s) => s.kind === "steel") : p.id === "led" ? [{ x: 4 }] : spots.slice(0, 1);
+      const steelXs = spots.filter((s) => s.kind === "steel").map((s) => s.x).sort((a, b) => a - b);
       for (const t of targets) {
         const sub = new THREE.Group(); sub.position.x = t.x - BOARD_POS.x;
+        ctx.target = "uid" in t ? t : undefined;
+        if (p.id === "sponsorwall") {
+          // bis zur Hälfte zum Nachbar-Board (höchstens 1,3 m), nicht über die Raumecken
+          const i = steelXs.indexOf(t.x), prev = steelXs[i - 1], next = steelXs[i + 1];
+          const l = Math.min(1.3, t.x, prev !== undefined ? (t.x - prev) / 2 : 9), r = Math.min(1.3, W - t.x, next !== undefined ? (next - t.x) / 2 : 9);
+          ctx.span = { l, r, endL: prev === undefined || t.x - prev > 2.6, endR: next === undefined || next - t.x > 2.6 };
+        }
         b(helpers(sub, ctx), ctx, style); g.add(sub);
       }
+      ctx.target = undefined; ctx.span = undefined;
     } else b(helpers(g, ctx), ctx, style);
     placeObject(g, p);
     group.add(g); objects.set(p.uid, g);

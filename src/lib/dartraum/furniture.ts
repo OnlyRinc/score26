@@ -6,7 +6,7 @@ export interface RoomSize { id: number; name: string; w: number; d: number; pric
 export const ROOM_SIZES: RoomSize[] = [
   { id: 0, name: "Kellerraum", w: 6, d: 6, price: 0, desc: "6 × 6 m. Platz für ein, zwei Boards und eine kleine Ecke." },
   { id: 1, name: "Hobbyraum", w: 8, d: 8, price: 1500, desc: "8 × 8 m. Zwei, drei Boards und eine Sitzecke." },
-  { id: 2, name: "Clubraum", w: 11, d: 9, price: 5000, desc: "11 × 9 m. Vereinsabend: bis zu fünf Boards, Bar und Lounge." },
+  { id: 2, name: "Clubraum", w: 16, d: 16, price: 5000, desc: "16 × 16 m. Vereinsabend: bis zu acht Boards, Bar, Lounge und Bühne." },
 ];
 export const roomDims = (size: number) => ROOM_SIZES[Math.min(ROOM_SIZES.length - 1, Math.max(0, size | 0))];
 /** Alt: feste Raumgröße (Hobbyraum) */
@@ -109,13 +109,12 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "cabinet", name: "Dartkabinett", cat: "board", price: 250, w: 0, d: 0, fixed: true, desc: "Holzschrank mit Kreidetafeln." },
   { id: "ledring", name: "LED-Ring", cat: "board", price: 350, w: 0, d: 0, fixed: true, desc: "Schattenfreies Licht wie bei den Profis." },
   // Dart-Ecke
-  { id: "dartstand", name: "Pfeilständer", cat: "dart", price: 90, w: 0.5, d: 0.5, desc: "Säule mit drei Sätzen Darts." },
+  { id: "dartstand", name: "Pfeilständer", cat: "dart", price: 90, w: 0.5, d: 0.5, desc: "Ständer mit drei Sätzen Darts, Spitze nach unten im Halter." },
   { id: "boardtable", name: "Dartboard-Tisch", cat: "dart", price: 350, w: 1.2, d: 1.2, desc: "Couchtisch: echtes Board unter einer Glasplatte." },
-  { id: "vitrine", name: "Dart-Vitrine", cat: "dart", price: 400, w: 1.1, d: 0.5, desc: "Glasschrank mit Licht, Darts und Flights." },
-  { id: "trophycase", name: "Pokal-Vitrine", cat: "dart", price: 500, w: 0.8, d: 0.55, desc: "Hoher Glasschrank für deine Pokale." },
+  { id: "vitrine", name: "Dart-Vitrine", cat: "dart", price: 400, w: 1.1, d: 0.5, desc: "Beleuchteter Glasschrank: Dart-Koffer, Darts im Ständer, Flights und Schäfte." },
+  { id: "trophycase", name: "Pokal-Vitrine", cat: "dart", price: 500, w: 0.8, d: 0.55, desc: "Hoher Glasschrank mit Sockeln für deine Pokale und Medaillen." },
   { id: "trophies", name: "Pokalregal", cat: "dart", price: 0, w: 1.9, d: 0.28, wall: true, desc: "Pokale und Medaillen, die du gewonnen hast." },
-  { id: "dartrack", name: "Dart-Wandhalter", cat: "dart", price: 120, w: 0.8, d: 0.12, wall: true, desc: "Sechs Sätze Darts an der Wand." },
-  { id: "flightframe", name: "Flight-Sammlung", cat: "dart", price: 150, w: 0.9, d: 0.05, wall: true, desc: "Bilderrahmen voller bunter Flights." },
+  { id: "dartrack", name: "Dart-Wandhalter", cat: "dart", price: 120, w: 0.8, d: 0.12, wall: true, desc: "Sechs Sätze Darts stecken mit der Spitze im Halter." },
   { id: "checkoutchart", name: "Checkout-Tabelle", cat: "dart", price: 60, w: 0.7, d: 0.04, wall: true, desc: "Alle Wege von 170 bis 2." },
   { id: "jerseyframe", name: "Trikot im Rahmen", cat: "dart", price: 250, w: 0.8, d: 0.08, wall: true, desc: "Dein Trikot mit Namen hinter Glas." },
   { id: "chalkboard", name: "Kreidetafel", cat: "dart", price: 0, w: 1.2, d: 0.1, wall: true },
@@ -162,9 +161,9 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "onair", name: "ON-AIR-Schild", cat: "fluencer", path: "fluencer", price: 120, w: 0.9, d: 0.05, wall: true },
   { id: "led", name: "LED-Leisten", cat: "fluencer", path: "fluencer", price: 200, w: 0, d: 0, fixed: true, desc: "Leuchtleisten an Boden und Decke." },
   // Profi
-  { id: "stage", name: "Trainingsbühne", cat: "profi", path: "profi", price: 1500, w: 0, d: 0, fixed: true, desc: "Podest am Haupt-Board bis hinter die Abwurflinie." },
-  { id: "spots", name: "Scheinwerfer", cat: "profi", path: "profi", price: 600, w: 0, d: 0, fixed: true, desc: "Zwei Bühnenscheinwerfer aufs Haupt-Board." },
-  { id: "sponsorwall", name: "Sponsorenwand", cat: "profi", path: "profi", price: 700, w: 0, d: 0, fixed: true, desc: "Logo-Wand hinter dem Haupt-Board." },
+  { id: "stage", name: "Trainingsbühne", cat: "profi", path: "profi", price: 1500, w: 0, d: 0, fixed: true, desc: "Podest mit Stufe und Leuchtkante am Haupt-Board, mit eigener Abwurflinie." },
+  { id: "spots", name: "Scheinwerfer", cat: "profi", path: "profi", price: 600, w: 0, d: 0, fixed: true, desc: "Traverse an der Decke mit zwei Bühnenscheinwerfern pro Steeldart-Board." },
+  { id: "sponsorwall", name: "Sponsorenwand", cat: "profi", path: "profi", price: 700, w: 0, d: 0, fixed: true, desc: "Logo-Wand hinter jedem Steeldart-Board." },
   { id: "scoreboard", name: "Score-Anzeige", cat: "profi", path: "profi", price: 450, w: 1.4, d: 0.08, wall: true },
 ];
 export const FURNITURE_BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
@@ -210,12 +209,17 @@ export const LAYOUT_PRESETS: { id: string; name: string; cfg: RoomCfg; desc: str
       item("vitrine", 0.3, 3.7, 1), item("window_big", 0, 7.0, 1)],
   },
   {
-    id: "club", name: "Vereinsheim", cfg: { size: 2, floor: "wood_light", wall: "green", light: "warm" }, desc: "Clubraum mit vier Boards, Theke und Pokal-Vitrine.",
-    make: () => [item("board", 2.2, 0), item("board", 4.4, 0), item("board", 6.6, 0), item("edart", 9.3, 0), item("surround", 0, 0), item("mat", 0, 0), item("cabinet", 0, 0),
-      item("trophycase", 0.45, 4.2, 1), item("trophies", 0, 2.4, 1), item("checkoutchart", 0, 0.95, 1), item("flightframe", 0, 3.9, 1), item("jerseyframe", 0, 5.2, 1),
-      item("bar", 9.9, 6.5, 3), item("barstool", 8.9, 5.9), item("barstool", 8.9, 7.1), item("fridge", 10.2, 4.6, 3), item("jukebox", 10.6, 3.0, 3),
-      item("barrel", 4.0, 5.2), item("barrel", 6.2, 5.2), item("bistro", 7.6, 6.4), item("couch", 0.62, 7.0, 1), item("armchair", 2.4, 8.3, 2), item("boardtable", 2.1, 7.0),
-      item("dartstand", 8.3, 4.0), item("plant", 10.62, 0.4), item("window_wide", 0, 7.2, 1), item("clock", 10.4, 0), item("lamp", 0.4, 8.6)],
+    id: "club", name: "Vereinsheim", cfg: { size: 2, floor: "wood_light", wall: "green", light: "warm" }, desc: "Großer Clubraum mit fünf Boards, E-Dart, Theke, Lounge und Vitrinen.",
+    make: () => [item("board", 2.2, 0), item("board", 4.4, 0), item("board", 6.6, 0), item("board", 8.8, 0), item("board", 11.0, 0), item("edart", 13.6, 0),
+      item("surround", 0, 0), item("mat", 0, 0), item("cabinet", 0, 0), item("clock", 15.2, 0),
+      item("checkoutchart", 0, 0.9, 1), item("trophies", 0, 2.3, 1), item("dartrack", 0, 3.75, 1), item("jerseyframe", 0, 4.75, 1),
+      item("trophycase", 0.45, 5.8, 1), item("vitrine", 0.3, 7.0, 1), item("window_wide", 0, 9.5, 1),
+      item("rug_board", 2.1, 12.6), item("couch", 0.62, 12.6, 1), item("boardtable", 2.1, 12.6), item("armchair", 3.7, 12.6, 3), item("lamp", 0.4, 14.3),
+      item("barrel", 4.4, 5.6), item("barrel", 7.7, 5.6), item("barrel", 11.0, 5.6), item("dartstand", 15.3, 2.4), item("plant", 15.5, 0.45),
+      item("bistro", 8.0, 9.5), item("bistro", 11.5, 10.5),
+      item("rug", 8.0, 13.6), item("coffeetable", 8.0, 13.6), item("armchair", 6.4, 13.6, 1), item("armchair", 9.6, 13.6, 3),
+      item("jukebox", 15.65, 4.6, 3), item("fridge", 15.35, 6.6, 3), item("bar", 15.2, 9.4, 3), item("barstool", 14.2, 8.8), item("barstool", 14.2, 10.0),
+      item("plant", 15.5, 15.5), item("plant_small", 0.3, 15.6)],
   },
   {
     id: "fluencer", name: "Dartfluencer", cfg: { size: 1, floor: "tile_dark", wall: "navy", light: "cool" }, desc: "Streaming-Setup mit Kamera und Ringlicht.",
@@ -257,7 +261,7 @@ export function laneOf(b: BoardSpot | Placed): Rect {
 export function stageRect(layout: Placed[]) {
   const main = boardsOf(layout)[0];
   const x = main ? main.x : 4;
-  return { x0: x - 1.4, x1: x + 1.4, z0: 0, z1: 5.2, h: 0.1 };
+  return { x0: x - 1.2, x1: x + 1.2, z0: 0, z1: 3.9, h: 0.1 };
 }
 
 // ---------------- Platz-Regeln ----------------
@@ -307,7 +311,8 @@ export function canPlace(p: Placed, layout: Placed[], size = 1): boolean {
   }
   // Bodenmöbel: nicht in eine Wurfbahn, nicht auf die Bühne
   for (const o of others) if (FURNITURE_BY_ID.get(o.id)?.board && overlap(r, laneOf(o))) return false;
-  if (layout.some((o) => o.id === "stage") && overlap(r, stageRect(layout))) return false;
+  // Bühne samt Stufe vorne (35 cm) freihalten
+  if (layout.some((o) => o.id === "stage")) { const st = stageRect(layout); if (overlap(r, { ...st, z1: st.z1 + 0.35 })) return false; }
   if (def.flat) return true;
   return !others.some((o) => isFloor(FURNITURE_BY_ID.get(o.id)) && overlap(r, footprint(o), 0.02));
 }
