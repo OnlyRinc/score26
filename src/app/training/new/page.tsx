@@ -4,10 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useHydrated, useStore } from "@/lib/store/store";
 import { displayName } from "@/lib/store/tournamentHelpers";
 import {
-  GAME_INFO, RING_LABEL, defaultSettings, type Ring, type TrainingGame, type TrainingSettings,
+  GAME_INFO, RING_LABEL, defaultSettings, randomCheckoutTargets, type Ring, type TrainingGame, type TrainingSettings,
 } from "@/lib/training/training";
-import { ExtraSettingsEditor } from "@/components/training/ExtraSettings";
-import { cocardsWrongFor, prepareSettings } from "@/lib/training/history";
 import { Button, Card, Loading, Page, PageHeader, Segmented, Stepper, cx, inputCls } from "@/components/ui";
 
 export default function NewTrainingPage() {
@@ -17,20 +15,13 @@ export default function NewTrainingPage() {
 function NewTraining() {
   const hydrated = useHydrated();
   const router = useRouter();
-  const params = useSearchParams();
-  const game = (params.get("game") ?? "c121") as TrainingGame;
-  const qPlayer = params.get("player") ?? undefined;
-  const qGuest = params.get("guest") ?? undefined;
+  const game = (useSearchParams().get("game") ?? "c121") as TrainingGame;
   const players = useStore((s) => s.players);
   const lastName = useStore((s) => Object.values(s.trainings).sort((a, b) => b.createdAt - a.createdAt)[0]);
   const createTraining = useStore((s) => s.createTraining);
-  const [settings, setSettings] = useState<TrainingSettings>(() => {
-    const d = defaultSettings(game);
-    // Direkt aus dem Trainer-Reiter: nur die falschen Karten
-    return d.game === "cocards" && params.get("src") === "wrong" ? { game: "cocards", s: { ...d.s, source: "wrong" } } : d;
-  });
-  const [playerId, setPlayerId] = useState<string | undefined>(qPlayer ?? (qGuest ? undefined : lastName?.playerId));
-  const [guest, setGuest] = useState(qGuest ?? (!qPlayer && lastName && !lastName.playerId ? lastName.playerName : ""));
+  const [settings, setSettings] = useState<TrainingSettings>(() => defaultSettings(game));
+  const [playerId, setPlayerId] = useState<string | undefined>(lastName?.playerId);
+  const [guest, setGuest] = useState(lastName && !lastName.playerId ? lastName.playerName : "");
   if (!hydrated) return <Loading />;
   if (!GAME_INFO[game]) return <Page><PageHeader title="Training" back="/training/" /></Page>;
 
@@ -38,7 +29,8 @@ function NewTraining() {
   const name = playerId ? displayName(players[playerId]) : guest.trim();
   const start = () => {
     if (!name) return;
-    const s = prepareSettings(settings, useStore.getState().trainings, playerId, name);
+    let s = settings;
+    if (s.game === "checkout") s = { game: "checkout", s: { ...s.s, targets: randomCheckoutTargets(s.s.min, s.s.max, s.s.rounds) } };
     const id = createTraining(s, playerId, name);
     router.replace(`/training/play/?id=${id}`);
   };
@@ -63,7 +55,7 @@ function NewTraining() {
         </Card>
         <Card>
           <h2 className="mb-3 font-display text-xl uppercase tracking-wide">Einstellungen</h2>
-          <SettingsEditor value={settings} onChange={setSettings} wrongCount={settings.game === "cocards" && name ? cocardsWrongFor(useStore.getState().trainings, playerId, name).length : undefined} />
+          <SettingsEditor value={settings} onChange={setSettings} />
         </Card>
       </div>
       <div className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-bg/90 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
@@ -84,7 +76,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 const SEGMENTS = [...Array.from({ length: 20 }, (_, i) => 20 - i), 25];
 
-function SettingsEditor({ value: t, onChange, wrongCount }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void; wrongCount?: number }) {
+function SettingsEditor({ value: t, onChange }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void }) {
   switch (t.game) {
     case "c121": {
       const s = t.s;
@@ -154,7 +146,5 @@ function SettingsEditor({ value: t, onChange, wrongCount }: { value: TrainingSet
       const s = t.s;
       return <Row label="Aufnahmen"><Segmented value={s.visits} options={[10, 20, 30, 50].map((v) => ({ value: v, label: String(v) }))} onChange={(visits) => onChange({ game: "scoring", s: { visits } })} /></Row>;
     }
-    default:
-      return <ExtraSettingsEditor value={t} onChange={onChange} wrongCount={wrongCount} />;
   }
 }

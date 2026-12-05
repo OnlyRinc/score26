@@ -1,8 +1,14 @@
 "use client";
-import { supabase } from "../cloud/supabase";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, liveEnabled } from "./config";
 import type { Player, StoredMatch, Tournament } from "@/lib/store/types";
 
-export { supabase };
+let client: SupabaseClient | null = null;
+export function supabase(): SupabaseClient | null {
+  if (!liveEnabled()) return null;
+  if (!client) client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  return client;
+}
 
 /** Was die Zuschauer zu sehen bekommen. */
 export interface LiveSnapshot {

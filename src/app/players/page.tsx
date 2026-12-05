@@ -5,7 +5,6 @@ import type { Player } from "@/lib/store/types";
 import { Button, Card, Empty, Loading, Page, PageHeader } from "@/components/ui";
 import { playerAverages } from "@/lib/store/history";
 import { PlayerDialog } from "@/components/PlayerDialog";
-import { PeopleSwitch } from "@/components/PeopleSwitch";
 
 export default function PlayersPage() {
   const hydrated = useHydrated();
@@ -19,8 +18,7 @@ export default function PlayersPage() {
 
   return (
     <Page>
-      <PageHeader title="Spieler" right={<Button variant="primary" onClick={() => setEdit({})}>+ Spieler</Button>} />
-      <PeopleSwitch active="players" />
+      <PageHeader title="Spieler" back="/" right={<Button variant="primary" onClick={() => setEdit({})}>+ Spieler</Button>} />
       {list.length === 0 ? (
         <Empty>Noch keine Spieler. Tippe auf „+ Spieler“.</Empty>
       ) : (
@@ -30,7 +28,6 @@ export default function PlayersPage() {
               <Card className="active:scale-[0.99]">
                 <div className="font-display text-3xl uppercase text-white">{p.nickname || p.firstName}</div>
                 <div className="text-muted">{[p.firstName, p.lastName].filter(Boolean).join(" ")}</div>
-                {p.walkOn && <div className="mt-1 truncate text-sm text-pink">♪ {p.walkOn}</div>}
                 {avgs[p.id] && (
                   <div className="mt-2 text-sm text-cyan tabular">Ø {avgs[p.id].average.toFixed(1)} · {avgs[p.id].matches} Matches</div>
                 )}
