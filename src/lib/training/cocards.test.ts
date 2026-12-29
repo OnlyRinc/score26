@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ROUTES, buildDeck, suggestDoubleNext, cardPool, checkRoute, computeCocards, entryComplete, lastWrongCards, parseRoute, routeToText, standardRoute,
+  STANDARD_ROUTES, buildDeck, cardPool, checkRoute, computeCocards, lastWrongCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
   type CocardsSettings,
 } from "./cocards";
 import { summarize } from "./training";
@@ -54,12 +54,6 @@ describe("Wege prüfen", () => {
     expect(checkRoute(100, route("T20 20 D10")).reason).toBe("Geht mit 2 Darts");
     expect(checkRoute(100, []).ok).toBe(false);
   });
-  it("wertet automatisch aus, wenn nichts mehr geht", () => {
-    expect(entryComplete(100, route("T20"))).toBe(false);
-    expect(entryComplete(100, route("T20 D20"))).toBe(true);
-    expect(entryComplete(100, route("T20 T13"))).toBe(true); // Rest 1
-    expect(entryComplete(170, route("T20 T20 T19"))).toBe(true);
-  });
   it("Text hin und zurück", () => {
     expect(routeToText(route("T20 25 Bull D16 0 7"))).toBe("T20 25 Bull D16 0 7");
     expect(standardRoute(170)).toBe("T20 T20 Bull");
@@ -96,15 +90,30 @@ describe("Tabelle der üblichen Wege", () => {
   });
 });
 
-describe("Doppel vorwählen", () => {
-  it("springt nach dem Vorbereitungsdart auf Doppel", () => {
-    expect(suggestDoubleNext(60, route("20"))).toBe(true); // Rest 40
-    expect(suggestDoubleNext(100, route("T20"))).toBe(true); // Rest 40
-    expect(suggestDoubleNext(110, route("T20"))).toBe(true); // Rest 50 = Bull
-    expect(suggestDoubleNext(170, route("T20"))).toBe(false); // Rest 110
-    expect(suggestDoubleNext(170, route("T20 T20"))).toBe(true);
-    expect(suggestDoubleNext(61, route("20"))).toBe(false); // Rest 41
-    expect(suggestDoubleNext(60, [])).toBe(false);
+describe("Fehlwürfe", () => {
+  const th = parseThrows;
+  it("Beispiel 41: auf die 9 gezielt, 14 getroffen, Rest 27", () => {
+    expect(checkThrows(41, th("9>14 7 D10")).ok).toBe(true);
+    expect(checkThrows(41, th("9>14 3 D12")).ok).toBe(true);
+    expect(checkThrows(41, th("9>14 7 D16"))).toEqual({ ok: false, reason: "Zu viel: 39 statt 27" });
+    expect(checkThrows(41, th("9>14"))).toEqual({ ok: false, reason: "Rest 27 nicht zu Ende geworfen" });
+    expect(solutionFor(41, "9>14 7 D16")).toEqual({ rest: 27, missed: true, route: "3 D12" });
+    expect(checkThrows(41, th("9 D16")).ok).toBe(true);
+  });
+  it("Doppel verfehlt: neues Doppel", () => {
+    expect(checkThrows(41, th("9 D16>16 D8")).ok).toBe(true);
+    expect(checkThrows(41, th("9 D16>0 D16")).ok).toBe(true);
+    expect(checkThrows(41, th("9 D16>16 16")).ok).toBe(false);
+  });
+  it("Text hin und zurück, zählt in der Auswertung", () => {
+    expect(throwsToText(th("9>14 7 D10"))).toBe("9>14 7 D10");
+    expect(computeCocards({ ...base, deck: [41] }, [{ v: 1, r: "9>14 7 D10" }]).right).toBe(1);
+  });
+  it("onTrack nur auf einem Weg mit kleinster Dart-Zahl", () => {
+    const d = (x: string) => parseRoute(x)[0];
+    expect(onTrack(41, [], d("9"))).toBe(true);
+    expect(onTrack(41, [], d("20"))).toBe(false); // Rest 21 braucht noch zwei Darts
+    expect(onTrack(41, parseThrows("9>14"), d("7"))).toBe(true); // Rest 20
+    expect(onTrack(41, parseThrows("9"), d("D16"))).toBe(true);
   });
 });
-

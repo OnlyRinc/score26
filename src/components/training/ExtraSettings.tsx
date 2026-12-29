@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { HALVE_TARGETS, halveLabel, type ExtraSettings } from "@/lib/training/extra";
 import { AIM_TARGETS } from "@/lib/training/aim";
-import { CO_MODES } from "@/lib/training/cocards";
+import { CO_MISS, CO_MODES } from "@/lib/training/cocards";
 import { Segmented, inputCls } from "@/components/ui";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -99,7 +99,8 @@ export function ExtraSettingsEditor({ value: t, onChange, wrongCount }: { value:
           </Row>
           {t.s.source === "all" && <Row label="Anzahl"><Segmented value={t.s.cards} options={[10, 20, 30, 0].map((v) => ({ value: v, label: v ? String(v) : "Alle" }))} onChange={(cards) => set({ cards })} /></Row>}
           <Row label="Zeit pro Karte"><Segmented value={t.s.time} options={[0, 10, 15, 30].map((v) => ({ value: v, label: v ? `${v} s` : "Ohne" }))} onChange={(time) => set({ time })} /></Row>
-          <Note>Eine Zahl erscheint, du tippst deinen Weg Dart für Dart ein, wie bei der Einzeldart-Eingabe. Richtig ist jeder Weg, der mit einem Doppel endet und so wenige Darts braucht wie möglich. Danach siehst du den üblichen Weg. 2-Dart-Wege gehen von 41 bis 110, 3-Dart-Wege von 99 bis 170. „Nur Falsche“ nimmt alle Zahlen, die du zuletzt falsch hattest.</Note>
+          <Row label="Fehlwürfe"><Segmented value={t.s.miss ?? 0} options={CO_MISS} onChange={(miss) => set({ miss })} /></Row>
+          <Note>Eine Zahl erscheint und du tippst auf dem Board die Felder an, auf die du werfen würdest. Halte den Finger gedrückt, dann siehst du das Feld vergrößert, und beim Loslassen fliegt der Dart. Bei einem Fehlwurf steckt der Dart im Feld daneben und du checkst den neuen Rest mit den übrigen Darts. Das passiert nur, wenn der neue Rest noch zu schaffen ist. Richtig ist jeder Weg, der mit einem Doppel endet und so wenige Darts braucht wie möglich. 2-Dart-Wege gehen von 41 bis 110, 3-Dart-Wege von 99 bis 170.</Note>
         </div>
       );
     }

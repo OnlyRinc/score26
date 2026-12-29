@@ -15,6 +15,8 @@ export interface CocardsSettings {
   time: number;
   /** alle Karten oder nur die zuletzt falsch beantworteten */
   source: "all" | "wrong";
+  /** Wahrscheinlichkeit für einen Fehlwurf pro Dart in Prozent, 0 oder leer = aus */
+  miss?: number;
   /** Reihenfolge der Karten, wird beim Start festgelegt */
   deck: number[];
 }
@@ -23,6 +25,13 @@ export const CO_MODES: { value: 0 | 2 | 3; label: string }[] = [
   { value: 2, label: "2 Darts" },
   { value: 3, label: "3 Darts" },
   { value: 0, label: "Beide" },
+];
+
+export const CO_MISS: { value: number; label: string }[] = [
+  { value: 0, label: "Aus" },
+  { value: 15, label: "Selten" },
+  { value: 30, label: "Manchmal" },
+  { value: 50, label: "Oft" },
 ];
 
 /** Alle Zahlen, die genau so viele Darts brauchen wie der Modus verlangt */
@@ -75,6 +84,51 @@ export function parseRoute(text: string): Dart[] {
   return text.trim() ? text.trim().split(/\s+/).map(parseDart).filter((d): d is Dart => !!d) : [];
 }
 
+/** Ein Wurf aufs Board: gezielt auf `aim`, gelandet in `hit` (gleich, wenn getroffen) */
+export interface Throw { aim: Dart; hit: Dart }
+const isMiss = (t: Throw) => dartLabel(t.aim) !== dartLabel(t.hit);
+
+/** Würfe als Text: "9>14 7 D10" heißt auf die 9 gezielt, 14 getroffen, dann 7 und D10 */
+export function throwsToText(list: Throw[]): string {
+  return list.map((t) => (isMiss(t) ? `${dartLabel(t.aim)}>${dartLabel(t.hit)}` : dartLabel(t.hit))).join(" ");
+}
+export function parseThrows(text: string): Throw[] {
+  return text.trim().split(/\s+/).flatMap((token) => {
+    const [a, b] = token.split(">");
+    const aim = parseDart(a), hit = b === undefined ? aim : parseDart(b);
+    return aim && hit ? [{ aim, hit }] : [];
+  });
+}
+/** Für die Anzeige: "9→14 7 D10" */
+export const prettyRoute = (route: string) => route.replace(/>/g, "→");
+
+export function restAfter(target: number, list: Throw[]): number {
+  return target - list.reduce((a, t) => a + dartValue(t.hit), 0);
+}
+
+/** Aufgabe ab dem letzten Fehlwurf: neuer Rest und die Darts danach */
+export function sinceMiss(target: number, list: Throw[]): { missed: boolean; rest: number; darts: Dart[] } {
+  const i = list.findLastIndex(isMiss);
+  return { missed: i >= 0, rest: restAfter(target, list.slice(0, i + 1)), darts: list.slice(i + 1).map((t) => t.hit) };
+}
+
+/** Ist der Spieler mit diesem Dart (falls er trifft) noch auf einem richtigen Weg? Nur dann gibt es Fehlwürfe. */
+export function onTrack(target: number, list: Throw[], aim: Dart): boolean {
+  const { rest, darts } = sinceMiss(target, list);
+  const all = [...darts, aim];
+  const need = minDartsToFinish(rest, "double");
+  const left = rest - all.reduce((a, d) => a + dartValue(d), 0);
+  if (left === 0) return isDouble(aim) && need === all.length;
+  return need !== null && minDartsToFinish(left, "double") === need - all.length;
+}
+
+/** Prüft Würfe mit Fehlwürfen: Nach einem Fehlwurf zählt der beste Weg für den neuen Rest. */
+export function checkThrows(target: number, list: Throw[]): RouteCheck {
+  const { missed, rest, darts } = sinceMiss(target, list);
+  if (missed && !darts.length) return { ok: false, reason: `Rest ${rest} nicht zu Ende geworfen` };
+  return checkRoute(rest, darts);
+}
+
 export interface RouteCheck { ok: boolean; reason: string }
 
 /** Prüft einen eingegebenen Weg */
@@ -84,14 +138,8 @@ export function checkRoute(target: number, darts: Dart[]): RouteCheck {
   const sum = darts.reduce((a, d) => a + dartValue(d), 0);
   if (sum !== target) return { ok: false, reason: sum > target ? `Zu viel: ${sum} statt ${target}` : `Zu wenig: ${sum} statt ${target}` };
   if (!isDouble(darts[darts.length - 1])) return { ok: false, reason: "Der letzte Dart muss ein Doppel sein" };
-  if (darts.length > need) return { ok: false, reason: `Geht mit ${need} Darts` };
+  if (darts.length > need) return { ok: false, reason: `Geht mit ${need} ${need === 1 ? "Dart" : "Darts"}` };
   return { ok: true, reason: "" };
-}
-
-/** Soll die Eingabe nach diesem Dart automatisch ausgewertet werden? */
-export function entryComplete(target: number, darts: Dart[]): boolean {
-  const sum = darts.reduce((a, d) => a + dartValue(d), 0);
-  return darts.length >= 3 || target - sum <= 1;
 }
 
 /** Übliche Wege nach gängigen Checkout-Tabellen (Profi-Standard, Doppel-Out) */
@@ -220,18 +268,17 @@ export const STANDARD_ROUTES: Record<number, string> = {
   41: "9 D16",
 };
 
-/** Nach dem ersten Dart direkt Doppel vorwählen, wenn der Rest mit einem Doppel (oder Bull) ausgecheckt werden kann */
-export function suggestDoubleNext(target: number, darts: Dart[]): boolean {
-  if (!darts.length || darts.length >= 3) return false;
-  const rest = target - darts.reduce((a, d) => a + dartValue(d), 0);
-  return rest === 50 || (rest >= 2 && rest <= 40 && rest % 2 === 0);
-}
-
 /** Üblicher Weg zum Vergleich */
 export function standardRoute(target: number): string {
   if (STANDARD_ROUTES[target]) return STANDARD_ROUTES[target];
   const r = suggestCheckout(target, "double", 3);
   return r ? routeToText(r) : "–";
+}
+
+/** Üblicher Weg, nach einem Fehlwurf ab dem neuen Rest */
+export function solutionFor(target: number, route: string): { rest: number; missed: boolean; route: string } {
+  const { rest, missed } = sinceMiss(target, parseThrows(route));
+  return { rest, missed, route: standardRoute(rest) };
 }
 
 export interface CardResult { target: number; route: string; ok: boolean; timeout: boolean; reason: string }
@@ -244,7 +291,7 @@ export function computeCocards(s: CocardsSettings, events: TrainingEvent[]): Coc
     if (results.length >= s.deck.length) break;
     const target = s.deck[results.length];
     const route = e.r ?? "";
-    const c = route ? checkRoute(target, parseRoute(route)) : { ok: false, reason: "Zeit abgelaufen oder übersprungen" };
+    const c = route ? checkThrows(target, parseThrows(route)) : { ok: false, reason: "Zeit abgelaufen oder übersprungen" };
     results.push({ target, route, ok: c.ok, timeout: !route, reason: c.reason });
   }
   const index = results.length;
@@ -276,7 +323,7 @@ export function summaryCocards(s: CocardsSettings, ev: TrainingEvent[]): Summary
 
 export function cocardsLabel(s: CocardsSettings): string {
   const mode = s.mode === 2 ? "2-Dart-Wege" : s.mode === 3 ? "3-Dart-Wege" : "2- und 3-Dart-Wege";
-  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.source === "wrong" ? " · nur Falsche" : ""}`;
+  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.miss ? ` · Fehlwürfe ${(CO_MISS.find((m) => m.value === s.miss)?.label ?? `${s.miss} %`).toLowerCase()}` : ""}${s.source === "wrong" ? " · nur Falsche" : ""}`;
 }
 
 /**
