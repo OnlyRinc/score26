@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ROUTES, buildDeck, cardPool, checkRoute, computeCocards, lastWrongCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
+  STANDARD_ROUTES, buildDeck, cardPool, cocardsLabel, checkRoute, computeCocards, lastWrongCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
   type CocardsSettings,
 } from "./cocards";
 import { summarize } from "./training";
@@ -87,6 +87,13 @@ describe("Tabelle der üblichen Wege", () => {
       expect(checkRoute(n, parseRoute(r)), `${n}: ${r}`).toEqual({ ok: true, reason: "" });
       expect(routeToText(parseRoute(r))).toBe(r);
     }
+  });
+});
+
+describe("Bezeichnung der Einstellungen", () => {
+  it("ohne Rest zählt als eigene Einstellung für Bestwerte", () => {
+    expect(cocardsLabel({ ...base, hideRest: true })).toContain("ohne Rest");
+    expect(cocardsLabel(base)).not.toContain("ohne Rest");
   });
 });
 

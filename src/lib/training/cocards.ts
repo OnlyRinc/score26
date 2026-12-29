@@ -17,6 +17,8 @@ export interface CocardsSettings {
   source: "all" | "wrong";
   /** Wahrscheinlichkeit für einen Fehlwurf pro Dart in Prozent, 0 oder leer = aus */
   miss?: number;
+  /** true = der Rest wird während der Aufnahme nicht angezeigt, wie im echten Spiel */
+  hideRest?: boolean;
   /** Reihenfolge der Karten, wird beim Start festgelegt */
   deck: number[];
 }
@@ -323,7 +325,7 @@ export function summaryCocards(s: CocardsSettings, ev: TrainingEvent[]): Summary
 
 export function cocardsLabel(s: CocardsSettings): string {
   const mode = s.mode === 2 ? "2-Dart-Wege" : s.mode === 3 ? "3-Dart-Wege" : "2- und 3-Dart-Wege";
-  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.miss ? ` · Fehlwürfe ${(CO_MISS.find((m) => m.value === s.miss)?.label ?? `${s.miss} %`).toLowerCase()}` : ""}${s.source === "wrong" ? " · nur Falsche" : ""}`;
+  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.miss ? ` · Fehlwürfe ${(CO_MISS.find((m) => m.value === s.miss)?.label ?? `${s.miss} %`).toLowerCase()}` : ""}${s.hideRest ? " · ohne Rest" : ""}${s.source === "wrong" ? " · nur Falsche" : ""}`;
 }
 
 /**

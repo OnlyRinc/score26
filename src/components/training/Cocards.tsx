@@ -115,6 +115,9 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
   const shownDarts = feedback?.darts ?? darts;
   const checkout = feedback?.target ?? target ?? 0;
   const rest = restAfter(checkout, shownDarts.map((d) => d.t));
+  // Ohne Restanzeige bleibt die Startzahl stehen, bis die Karte aufgelöst ist
+  const hidden = !!s.hideRest && !feedback;
+  const shownRest = hidden ? checkout : Math.max(rest, 0);
   const lastMissed = !!darts.length && dartLabel(darts[darts.length - 1].t.aim) !== dartLabel(darts[darts.length - 1].t.hit);
 
   return (
@@ -128,8 +131,8 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
           </div>
           <div className="flex items-center justify-center gap-6 landscape:flex-col landscape:gap-1">
             <div className="text-center">
-              <div className="text-xs uppercase tracking-widest text-muted">{shownDarts.length ? `Rest von ${checkout}` : "Checkout"}</div>
-              <div key={`${st.index}-${rest}`} data-testid="rest" className="animate-score font-display text-[min(13vh,20vw,6.5rem)] lg:landscape:text-[8rem] font-bold leading-none text-pink tabular">{Math.max(rest, 0)}</div>
+              <div className="text-xs uppercase tracking-widest text-muted">{shownDarts.length && !hidden ? `Rest von ${checkout}` : "Checkout"}</div>
+              <div key={`${st.index}-${shownRest}`} data-testid="rest" className="animate-score font-display text-[min(13vh,20vw,6.5rem)] lg:landscape:text-[8rem] font-bold leading-none text-pink tabular">{shownRest}</div>
             </div>
             <div className="flex gap-2 landscape:mt-3">
               {[0, 1, 2].map((i) => {
@@ -167,7 +170,7 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
             <div key={miss.key} className={cx("pointer-events-none absolute inset-0 grid justify-items-center py-[12%]", (darts[darts.length - 1]?.at.y ?? 0) > 0 ? "items-end" : "items-start")}>
               <div data-testid="miss" className="miss-flash rounded-2xl border-2 border-live bg-bg/90 px-6 py-3 text-center shadow-2xl">
                 <div className="font-display text-3xl font-bold uppercase text-live sm:text-4xl">Fehlwurf!</div>
-                <div className="text-lg"><b>{miss.hit}</b> statt {miss.aim} · Rest <b className="text-pink">{miss.rest}</b></div>
+                <div className="text-lg"><b>{miss.hit}</b> statt {miss.aim}{!s.hideRest && <> · Rest <b className="text-pink">{miss.rest}</b></>}</div>
               </div>
             </div>
           )}
