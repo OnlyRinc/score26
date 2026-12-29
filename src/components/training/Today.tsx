@@ -56,7 +56,7 @@ export function TodayView({ who, plans, trainings, stats, onOpenCalendar }: {
               <p className="mt-1 flex-1 text-sm text-white/70"><span className="text-muted">Warum: </span>{r.reason}</p>
               {r.game && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" href={startHref(r.game, who)}>Jetzt starten</Button>
+                  <Button size="sm" variant="primary" href={startHref(r.game, who, r.game === "cocards" ? "smart" : undefined)}>Jetzt starten</Button>
                   <Button size="sm" disabled={!!inPlan} onClick={() => addPlan({ playerKey: who.key, date: today, kind: "game", game: r.game, minutes: r.minutes })}>
                     {inPlan ? "Im Plan" : "Für heute planen"}
                   </Button>

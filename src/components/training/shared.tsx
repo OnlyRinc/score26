@@ -11,9 +11,9 @@ export interface Who {
 }
 
 /** Link zum Start eines Trainingsspiels für den gewählten Spieler */
-export function startHref(game: string, who: Who) {
+export function startHref(game: string, who: Who, src?: "smart" | "wrong") {
   const p = who.playerId ? `&player=${who.playerId}` : `&guest=${encodeURIComponent(who.name)}`;
-  return `/training/new/?game=${game}${p}`;
+  return `/training/new/?game=${game}${p}${src ? `&src=${src}` : ""}`;
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {

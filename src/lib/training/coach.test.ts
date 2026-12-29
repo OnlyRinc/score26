@@ -80,6 +80,12 @@ describe("Empfehlungen", () => {
     const r = recommend({ today: TODAY, stats: null, trainings: t, plans: [] });
     expect(r.find((x) => x.id === "stuck-scoring")?.game).toBe("countup");
   });
+  it("ab 3 Checkout-Schwächen -> Checkout-Trainer mit Beispielen", () => {
+    const co = (deck: number[]): TrainingSession => ({ ...session(TODAY), settings: { game: "cocards", s: { mode: 2, cards: 0, time: 0, source: "smart", deck } }, events: deck.map(() => ({ v: 0, r: "" })) });
+    const rec = (deck: number[]) => recommend({ today: TODAY, stats: null, trainings: [co(deck)], plans: [] }).find((x) => x.id === "weak-checkouts");
+    expect(rec([60, 81])).toBeUndefined();
+    expect(rec([60, 81, 97])).toMatchObject({ game: "cocards", reason: expect.stringContaining("60, 81, 97") });
+  });
   it("höchstens 3 Empfehlungen", () => {
     const s = stats({ darts: 300, points: 3000, first9Darts: 90, first9Points: 1500, dartsAtDouble: 40, checkouts: 4, count100: 2 });
     const r = recommend({ today: TODAY, stats: s, trainings: [session("2026-11-01")], plans: [plan({ kind: "event", date: TODAY })] });

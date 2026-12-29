@@ -13,8 +13,8 @@ export interface CocardsSettings {
   cards: number;
   /** Sekunden pro Karte, 0 = ohne Zeit */
   time: number;
-  /** alle Karten oder nur die zuletzt falsch beantworteten */
-  source: "all" | "wrong";
+  /** smart = an die Schwächen des Spielers angepasst, all = zufällig, wrong = nur Schwächen */
+  source: "smart" | "all" | "wrong";
   /** Wahrscheinlichkeit für einen Fehlwurf pro Dart in Prozent, 0 oder leer = aus */
   miss?: number;
   /** true = der Rest wird während der Aufnahme nicht angezeigt, wie im echten Spiel */
@@ -56,16 +56,36 @@ export function shuffle<T>(list: T[], rand = Math.random): T[] {
   return a;
 }
 
-/** Stellt den Kartenstapel zusammen. `wrong` = Zahlen, die zuletzt falsch beantwortet wurden. */
-export function buildDeck(s: CocardsSettings, wrong: number[], rand = Math.random): number[] {
+/** Gehört die Zahl zum gewählten Modus? Anders als cardPool auch unter 41, denn so kleine Reste entstehen nach Fehlwürfen. */
+const inMode = (n: number, mode: 0 | 2 | 3) => {
+  const m = minDartsToFinish(n, "double");
+  return m !== null && m >= 2 && (mode === 0 || m === mode);
+};
+
+/** Höchstens so viel vom persönlichen Stapel sind Schwächen, der Rest ist neu oder zum Auffrischen */
+const WEAK_SHARE = 0.6;
+
+/** Stellt den Kartenstapel zusammen. `stats` = Lernstand des Spielers aus cardStats(). */
+export function buildDeck(s: CocardsSettings, stats: CardStat[] = [], rand = Math.random): number[] {
   const pool = cardPool(s.mode);
-  let base = pool;
-  if (s.source === "wrong") {
-    const set = new Set(pool);
-    base = wrong.filter((n) => set.has(n));
+  if (s.source === "all") {
+    const deck = shuffle(pool, rand);
+    return s.cards > 0 ? deck.slice(0, s.cards) : deck;
   }
-  const deck = shuffle(base, rand);
-  return s.cards > 0 && s.source === "all" ? deck.slice(0, s.cards) : deck;
+  const weak = weakCards(stats).map((c) => c.target).filter((n) => inMode(n, s.mode));
+  if (s.source === "wrong") return shuffle(weak, rand);
+
+  const seen = new Set(stats.map((c) => c.target));
+  const isWeak = new Set(weak);
+  const fresh = shuffle(pool.filter((n) => !seen.has(n)), rand);
+  // was sitzt: am längsten nicht geübt zuerst
+  const known = stats.filter((c) => !isWeak.has(c.target) && pool.includes(c.target)).sort((a, b) => a.lastAt - b.lastAt).map((c) => c.target);
+  const size = s.cards > 0 ? s.cards : weak.length + fresh.length + known.length;
+  const deck = weak.slice(0, s.cards > 0 ? Math.ceil(size * WEAK_SHARE) : weak.length);
+  const refresh = known.splice(0, Math.floor((size - deck.length) / 3));
+  // Reicht eine Gruppe nicht aus, füllen die anderen auf
+  deck.push(...refresh, ...[...fresh, ...known, ...weak.slice(deck.length)].slice(0, size - deck.length - refresh.length));
+  return shuffle(deck, rand);
 }
 
 // ---------- Weg als Text speichern ("T20 T19 D12") ----------
@@ -325,18 +345,60 @@ export function summaryCocards(s: CocardsSettings, ev: TrainingEvent[]): Summary
 
 export function cocardsLabel(s: CocardsSettings): string {
   const mode = s.mode === 2 ? "2-Dart-Wege" : s.mode === 3 ? "3-Dart-Wege" : "2- und 3-Dart-Wege";
-  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.miss ? ` · Fehlwürfe ${(CO_MISS.find((m) => m.value === s.miss)?.label ?? `${s.miss} %`).toLowerCase()}` : ""}${s.hideRest ? " · ohne Rest" : ""}${s.source === "wrong" ? " · nur Falsche" : ""}`;
+  return `${mode} · ${s.cards ? `${s.cards} Karten` : "alle Karten"} · ${s.time ? `${s.time} s` : "ohne Zeit"}${s.miss ? ` · Fehlwürfe ${(CO_MISS.find((m) => m.value === s.miss)?.label ?? `${s.miss} %`).toLowerCase()}` : ""}${s.hideRest ? " · ohne Rest" : ""}${s.source === "wrong" ? " · nur Schwächen" : s.source === "smart" ? " · für dich" : ""}`;
 }
 
+// ---------- Lernstand pro Zahl ----------
+/** So viele Trainings hintereinander muss eine Schwäche richtig sein, bis sie wieder sitzt */
+export const MASTERED = 2;
+
+export interface CardStat {
+  target: number;
+  seen: number;
+  wrong: number;
+  /** Trainings hintereinander richtig seit dem letzten Fehler */
+  streak: number;
+  /** Zeitpunkt des letzten Trainings mit dieser Zahl */
+  lastAt: number;
+}
+
+interface SessionLike { settings: { game: string; s: unknown }; events: TrainingEvent[]; createdAt: number }
+
 /**
- * Karteikasten: Für jede Zahl zählt die letzte Antwort des Spielers.
- * Gibt die Zahlen zurück, die zuletzt falsch waren (sortiert).
+ * Welche Zahl wurde mit dieser Antwort geprüft? Wer nach einem Fehlwurf am neuen Rest scheitert,
+ * hatte die Startzahl bis dahin richtig. Die Schwäche ist dann der Rest (41 mit Fehlwurf auf 14: die 27).
+ * Reste, die ein einzelnes Doppel sind, taugen nicht als Karte und zählen für die Startzahl.
  */
-export function lastWrongCards(sessions: { settings: { game: string; s: unknown }; events: TrainingEvent[]; createdAt: number }[]): number[] {
-  const last = new Map<number, boolean>();
+function testedNumbers(r: CardResult): number[] {
+  const { missed, rest } = sinceMiss(r.target, parseThrows(r.route));
+  if (!missed || rest === r.target || !inMode(rest, 0)) return [r.target];
+  return r.ok ? [r.target, rest] : [rest];
+}
+
+/** Lernstand eines Spielers aus allen bisherigen Checkout-Trainings */
+export function cardStats(sessions: SessionLike[]): CardStat[] {
+  const map = new Map<number, CardStat>();
   for (const t of [...sessions].sort((a, b) => a.createdAt - b.createdAt)) {
     if (t.settings.game !== "cocards") continue;
-    for (const r of computeCocards(t.settings.s as CocardsSettings, t.events).results) last.set(r.target, r.ok);
+    const counted = new Set<number>(); // pro Training höchstens ein Schritt Richtung "sitzt"
+    for (const r of computeCocards(t.settings.s as CocardsSettings, t.events).results) {
+      for (const n of testedNumbers(r)) {
+        const c = map.get(n) ?? { target: n, seen: 0, wrong: 0, streak: 0, lastAt: 0 };
+        c.seen++;
+        c.lastAt = t.createdAt;
+        if (!r.ok) { c.wrong++; c.streak = 0; }
+        else if (!counted.has(n)) c.streak++;
+        counted.add(n);
+        map.set(n, c);
+      }
+    }
   }
-  return [...last].filter(([, ok]) => !ok).map(([n]) => n).sort((a, b) => a - b);
+  return [...map.values()];
+}
+
+/** Schwächen: schon falsch gewesen und seitdem noch nicht oft genug richtig. Die schlimmsten zuerst. */
+export function weakCards(stats: CardStat[]): CardStat[] {
+  return stats
+    .filter((c) => c.wrong > 0 && c.streak < MASTERED)
+    .sort((a, b) => a.streak - b.streak || b.wrong - a.wrong || b.lastAt - a.lastAt || a.target - b.target);
 }

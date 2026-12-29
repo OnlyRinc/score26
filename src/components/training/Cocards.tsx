@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { dartLabel } from "@/lib/game";
 import type { TrainingEvent } from "@/lib/training/training";
 import {
-  checkThrows, computeCocards, onTrack, parseRoute, prettyRoute, restAfter, shuffle, solutionFor, standardRoute, throwsToText,
+  checkThrows, computeCocards, weakCards, onTrack, parseRoute, prettyRoute, restAfter, shuffle, solutionFor, standardRoute, throwsToText,
   type CardResult, type CocardsSettings, type Throw,
 } from "@/lib/training/cocards";
 import { rollMiss, type Aim, type Point } from "@/lib/training/throwing";
 import type { TrainingSession } from "@/lib/store/types";
 import { useStore } from "@/lib/store/store";
+import { cocardsStatsFor } from "@/lib/training/history";
 import { Button, cx } from "@/components/ui";
 import { soundDart, soundLeg, soundMiss } from "@/lib/sound/effects";
 import { ThrowBoard } from "./ThrowBoard";
@@ -85,8 +86,8 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
     return (
       <Board>
         <div className="py-6 text-center">
-          <div className="font-display text-3xl uppercase text-cyan">Keine falschen Karten</div>
-          <p className="mt-2 text-muted">Du hast zuletzt alle Karten in diesem Bereich richtig beantwortet. Starte das Training mit „Alle Karten“.</p>
+          <div className="font-display text-3xl uppercase text-cyan">Keine Schwächen</div>
+          <p className="mt-2 text-muted">In diesem Bereich sitzt gerade alles. Starte das Training mit „Für dich“, dann kommen neue Zahlen dazu.</p>
           <Button className="mt-4" href="/training/">Zurück</Button>
         </div>
       </Board>
@@ -195,6 +196,14 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
 export function CocardsResult({ t }: { t: TrainingSession }) {
   const router = useRouter();
   const createTraining = useStore((x) => x.createTraining);
+  const trainings = useStore((x) => x.trainings);
+  // Lernstand vor und nach diesem Training vergleichen
+  const progress = useMemo(() => {
+    const until = (at: number) => Object.fromEntries(Object.entries(trainings).filter(([, x]) => x.createdAt < at || (x.id === t.id && at > t.createdAt)));
+    const weakAt = (at: number) => weakCards(cocardsStatsFor(until(at), t.playerId, t.playerName)).map((c) => c.target);
+    const before = weakAt(t.createdAt), after = weakAt(t.createdAt + 1);
+    return { solved: before.filter((n) => !after.includes(n)), added: after.filter((n) => !before.includes(n)), open: after.length };
+  }, [trainings, t]);
   if (t.settings.game !== "cocards") return null;
   const s = t.settings.s;
   const st = computeCocards(s, t.events);
@@ -213,6 +222,11 @@ export function CocardsResult({ t }: { t: TrainingSession }) {
   );
   return (
     <div className="text-left">
+      <div data-testid="progress" className="mb-5 rounded-xl border border-line bg-surface-2 px-4 py-3">
+        {progress.solved.length > 0 && <div><span className="font-semibold text-win">Sitzt jetzt:</span> <span className="tabular">{progress.solved.join(", ")}</span></div>}
+        {progress.added.length > 0 && <div><span className="font-semibold text-live">Neu gemerkt:</span> <span className="tabular">{progress.added.join(", ")}</span></div>}
+        <div className="text-sm text-muted">{progress.open ? `${progress.open} ${progress.open === 1 ? "Schwäche" : "Schwächen"} offen. Im nächsten Training mit „Für dich“ kommen sie wieder dran.` : "Keine offenen Schwächen."}</div>
+      </div>
       {wrong.length > 0 && (
         <>
           <div className="flex items-center justify-between">
