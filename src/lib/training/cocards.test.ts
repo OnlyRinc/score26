@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ROUTES, buildDeck, cardPool, cocardsLabel, checkRoute, computeCocards, cardStats, weakCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
+  STANDARD_ROUTES, buildDeck, cardPool, cocardsLabel, checkRoute, computeCocards, cardStats, failedNumbers, weakCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
   type CardStat, type CocardsSettings,
 } from "./cocards";
 import { summarize } from "./training";
@@ -113,8 +113,17 @@ describe("Spielstand und Karteikasten", () => {
     expect(weakOf([play(1, [41], ["9>14 7 D16"])])).toEqual([27]);
     expect(weakOf([play(1, [41], ["9>14"])])).toEqual([27]);
     expect(cardStats([play(1, [41], ["9>14 7 D10"])]).map((c) => [c.target, c.wrong])).toEqual([[41, 0], [27, 0]]);
-    // Rest 16 ist ein einzelnes Doppel und zählt für die Startzahl
-    expect(weakOf([play(1, [41], ["9 D16>16 16"])])).toEqual([41]);
+    // auch wenn der Rest nur noch ein einzelnes Doppel ist
+    expect(weakOf([play(1, [41], ["9 D16>16 16"])])).toEqual([16]);
+    expect(buildDeck({ ...base, source: "wrong" }, [stat(16, 1)])).toEqual([16]);
+  });
+  it("Felix' Beispiel: 109, T20 landet in der 20, dann falsch: überall zählt die 89", () => {
+    const t = play(1, [109, 60], ["T20>20 T19 D10", "20 D20>0 D19"]);
+    expect(weakOf([t])).toEqual([40, 89]);
+    expect(failedNumbers(computeCocards(t.settings.s, t.events).results)).toEqual([40, 89]);
+    expect(summarize({ game: "cocards", s: t.settings.s }, t.events).details).toContainEqual(["Falsch", "40, 89"]);
+    // eigener Fehler ohne Fehlwurf bleibt bei der Startzahl
+    expect(weakOf([play(1, [109], ["T20 20 D20"])])).toEqual([109]);
   });
 });
 
