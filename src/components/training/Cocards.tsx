@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { dartLabel } from "@/lib/game";
 import type { TrainingEvent } from "@/lib/training/training";
 import {
-  checkThrows, computeCocards, weakCards, onTrack, parseRoute, prettyRoute, restAfter, shuffle, solutionFor, standardRoute, throwsToText,
+  checkThrows, computeCocards, failedNumber, failedNumbers, weakCards, onTrack, parseRoute, prettyRoute, restAfter, shuffle, solutionFor, standardRoute, throwsToText,
   type CardResult, type CocardsSettings, type Throw,
 } from "@/lib/training/cocards";
 import { rollMiss, type Aim, type Point } from "@/lib/training/throwing";
@@ -155,7 +155,8 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
         </Board></div>
         {feedback && solution && (
           <div data-testid="feedback" className={cx("animate-pop rounded-2xl border px-4 py-3 text-center", feedback.ok ? "border-cyan/50 bg-cyan/10" : "border-live/50 bg-live/10")}>
-            <div className={cx("font-display text-3xl uppercase", feedback.ok ? "text-cyan" : "text-live")}>{feedback.ok ? "✓ Gecheckt" : "✗ Falsch"} <span className="text-white">· {feedback.target}</span></div>
+            <div className={cx("font-display text-3xl uppercase", feedback.ok ? "text-cyan" : "text-live")}>{feedback.ok ? "✓ Gecheckt" : "✗ Falsch"} <span className="text-white">· {feedback.ok ? feedback.target : failedNumber(feedback)}</span></div>
+            {!feedback.ok && failedNumber(feedback) !== feedback.target && <div className="text-sm text-muted">Rest nach Fehlwurf bei {feedback.target}. Gemerkt wird die {failedNumber(feedback)}.</div>}
             {!feedback.ok && <div className="text-white/80">{feedback.reason}</div>}
             <dl className="mx-auto mt-2 grid w-fit grid-cols-[auto_auto] gap-x-4 text-left text-lg">
               <dt className="text-muted">Dein Weg</dt><dd className="font-semibold tabular">{prettyRoute(feedback.route) || "–"}</dd>
@@ -207,19 +208,23 @@ export function CocardsResult({ t }: { t: TrainingSession }) {
   if (t.settings.game !== "cocards") return null;
   const s = t.settings.s;
   const st = computeCocards(s, t.events);
-  const wrong = st.results.filter((r) => !r.ok).sort((a, b) => a.target - b.target);
+  const wrong = st.results.filter((r) => !r.ok).sort((a, b) => failedNumber(a) - failedNumber(b));
   const right = st.results.filter((r) => r.ok).sort((a, b) => a.target - b.target);
   const repeat = () => {
-    const id = createTraining({ game: "cocards", s: { ...s, source: "wrong", cards: 0, deck: shuffle(wrong.map((r) => r.target)) } }, t.playerId, t.playerName);
+    const id = createTraining({ game: "cocards", s: { ...s, source: "wrong", cards: 0, deck: shuffle(failedNumbers(wrong)) } }, t.playerId, t.playerName);
     router.replace(`/training/play/?id=${id}`);
   };
-  const row = (r: CardResult) => (
+  const row = (r: CardResult) => {
+    const sol = solutionFor(r.target, r.route);
+    const n = r.ok ? r.target : failedNumber(r);
+    return (
     <div key={r.target} className="grid grid-cols-[3.5rem_1fr_1fr] items-baseline gap-2 py-2">
-      <span className="font-display text-2xl tabular">{r.target}</span>
+      <span className="font-display text-2xl tabular">{n}{n !== r.target && <span className="block font-sans text-xs text-muted">aus {r.target}</span>}</span>
       <span className={cx("tabular", r.ok ? "text-white" : "text-white/70")}>{prettyRoute(r.route) || (r.timeout ? "keine Antwort" : "–")}{!r.ok && r.route && <span className="block text-xs text-muted">{r.reason}</span>}</span>
-      <span className="tabular text-pink">{standardRoute(r.target)}{solutionFor(r.target, r.route).missed && <span className="block text-xs text-muted">ab {solutionFor(r.target, r.route).rest}: {solutionFor(r.target, r.route).route}</span>}</span>
+      <span className="tabular text-pink">{standardRoute(n)}{r.ok && sol.missed && <span className="block text-xs text-muted">ab {sol.rest}: {sol.route}</span>}</span>
     </div>
-  );
+    );
+  };
   return (
     <div className="text-left">
       <div data-testid="progress" className="mb-5 rounded-xl border border-line bg-surface-2 px-4 py-3">

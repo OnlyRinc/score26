@@ -56,10 +56,10 @@ export function shuffle<T>(list: T[], rand = Math.random): T[] {
   return a;
 }
 
-/** Gehört die Zahl zum gewählten Modus? Anders als cardPool auch unter 41, denn so kleine Reste entstehen nach Fehlwürfen. */
+/** Gehört die Zahl zum gewählten Modus? Anders als cardPool auch unter 41 und einzelne Doppel, denn solche Reste entstehen nach Fehlwürfen. */
 const inMode = (n: number, mode: 0 | 2 | 3) => {
   const m = minDartsToFinish(n, "double");
-  return m !== null && m >= 2 && (mode === 0 || m === mode);
+  return m !== null && (mode === 0 || Math.max(m, 2) === mode);
 };
 
 /** Höchstens so viel vom persönlichen Stapel sind Schwächen, der Rest ist neu oder zum Auffrischen */
@@ -304,6 +304,18 @@ export function solutionFor(target: number, route: string): { rest: number; miss
 }
 
 export interface CardResult { target: number; route: string; ok: boolean; timeout: boolean; reason: string }
+/**
+ * Die Zahl, an der eine falsche Antwort gescheitert ist. Fehlwürfe gibt es nur auf richtigem Weg, also war
+ * die Startzahl bis dahin richtig und der Fehler gehört zum neuen Rest (109, T20 landet in der 20: die 89).
+ */
+export function failedNumber(r: { target: number; route: string }): number {
+  const { missed, rest } = sinceMiss(r.target, parseThrows(r.route));
+  return missed && minDartsToFinish(rest, "double") !== null ? rest : r.target;
+}
+/** Alle Zahlen, an denen der Spieler gescheitert ist, jede einmal und sortiert */
+export const failedNumbers = (results: CardResult[]): number[] =>
+  [...new Set(results.filter((r) => !r.ok).map(failedNumber))].sort((a, b) => a - b);
+
 export interface CocardsState { index: number; target: number | null; results: CardResult[]; right: number; finished: boolean }
 
 /** Eingabe: v = 1 richtig / 0 falsch, r = eingegebener Weg ("" = Zeit abgelaufen oder übersprungen) */
@@ -337,7 +349,7 @@ export function summaryCocards(s: CocardsSettings, ev: TrainingEvent[]): Summary
     higherIsBetter: true,
     details: [
       ["Quote", n ? `${Math.round((st.right / n) * 100)} %` : "–"],
-      ["Falsch", wrong.length ? wrong.map((r) => r.target).sort((a, b) => a - b).join(", ") : "keine"],
+      ["Falsch", wrong.length ? failedNumbers(wrong).join(", ") : "keine"],
       ["Zeit abgelaufen", String(st.results.filter((r) => r.timeout).length)],
     ],
   };
@@ -364,17 +376,6 @@ export interface CardStat {
 
 interface SessionLike { settings: { game: string; s: unknown }; events: TrainingEvent[]; createdAt: number }
 
-/**
- * Welche Zahl wurde mit dieser Antwort geprüft? Wer nach einem Fehlwurf am neuen Rest scheitert,
- * hatte die Startzahl bis dahin richtig. Die Schwäche ist dann der Rest (41 mit Fehlwurf auf 14: die 27).
- * Reste, die ein einzelnes Doppel sind, taugen nicht als Karte und zählen für die Startzahl.
- */
-function testedNumbers(r: CardResult): number[] {
-  const { missed, rest } = sinceMiss(r.target, parseThrows(r.route));
-  if (!missed || rest === r.target || !inMode(rest, 0)) return [r.target];
-  return r.ok ? [r.target, rest] : [rest];
-}
-
 /** Lernstand eines Spielers aus allen bisherigen Checkout-Trainings */
 export function cardStats(sessions: SessionLike[]): CardStat[] {
   const map = new Map<number, CardStat>();
@@ -382,7 +383,8 @@ export function cardStats(sessions: SessionLike[]): CardStat[] {
     if (t.settings.game !== "cocards") continue;
     const counted = new Set<number>(); // pro Training höchstens ein Schritt Richtung "sitzt"
     for (const r of computeCocards(t.settings.s as CocardsSettings, t.events).results) {
-      for (const n of testedNumbers(r)) {
+      // richtig nach Fehlwurf: Startzahl und neuer Rest saßen beide
+      for (const n of r.ok ? new Set([r.target, failedNumber(r)]) : [failedNumber(r)]) {
         const c = map.get(n) ?? { target: n, seen: 0, wrong: 0, streak: 0, lastAt: 0 };
         c.seen++;
         c.lastAt = t.createdAt;
