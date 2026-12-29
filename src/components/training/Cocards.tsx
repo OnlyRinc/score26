@@ -1,39 +1,53 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Dart } from "@/lib/game";
+import { dartLabel } from "@/lib/game";
 import type { TrainingEvent } from "@/lib/training/training";
 import {
-  checkRoute, computeCocards, entryComplete, suggestDoubleNext, parseRoute, routeToText, shuffle, standardRoute,
-  type CardResult, type CocardsSettings,
+  checkThrows, computeCocards, onTrack, parseRoute, prettyRoute, restAfter, shuffle, solutionFor, standardRoute, throwsToText,
+  type CardResult, type CocardsSettings, type Throw,
 } from "@/lib/training/cocards";
+import { rollMiss, type Aim, type Point } from "@/lib/training/throwing";
 import type { TrainingSession } from "@/lib/store/types";
 import { useStore } from "@/lib/store/store";
-import { DartPad } from "@/components/match/DartPad";
 import { Button, cx } from "@/components/ui";
-import { soundLeg } from "@/lib/sound/effects";
+import { soundDart, soundLeg, soundMiss } from "@/lib/sound/effects";
+import { ThrowBoard } from "./ThrowBoard";
 import { Board, type Push } from "./play-ui";
 
-type Feedback = Omit<CardResult, "timeout"> & { standard: string };
+// auf dem Handy flacher, damit mehr Platz fürs Board bleibt
+const BTN = "whitespace-nowrap max-sm:!px-3 max-sm:!py-3 max-sm:!text-base [@media(max-height:500px)]:!py-2";
+
+interface Stuck { t: Throw; at: Point }
+interface Feedback { target: number; route: string; ok: boolean; reason: string; darts: Stuck[] }
+
+/** Zusatzzeit nach einem Fehlwurf, damit man den neuen Rest rechnen kann */
+const MISS_BONUS = 3;
 
 export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; events: TrainingEvent[]; push: Push; onUndo: () => void }) {
   const st = computeCocards(s, events);
   const target = st.target;
-  const [darts, setDarts] = useState<Dart[]>([]);
+  const soundsOn = useStore((x) => x.settings.sounds !== false);
+  const [darts, setDarts] = useState<Stuck[]>([]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [miss, setMiss] = useState<{ key: number; aim: string; hit: string; rest: number } | null>(null);
   const [left, setLeft] = useState(s.time);
+  const deadline = useRef(0);
   const done = useRef(false);
 
-  const submit = useCallback((route: string) => {
+  const submit = useCallback((list: Stuck[]) => {
     if (target === null || done.current) return;
     done.current = true;
-    const c = route ? checkRoute(target, parseRoute(route)) : { ok: false, reason: s.time ? "Zeit abgelaufen" : "Übersprungen" };
+    const throws = list.map((d) => d.t);
+    const route = throwsToText(throws);
+    const c = route ? checkThrows(target, throws) : { ok: false, reason: s.time ? "Zeit abgelaufen oder übersprungen" : "Übersprungen" };
     push({ v: c.ok ? 1 : 0, r: route }, c.ok ? soundLeg : undefined);
     setDarts([]);
-    setFeedback({ target, route, ok: c.ok, reason: c.reason, standard: standardRoute(target) });
+    setMiss(null);
+    setFeedback({ target, route, ok: c.ok, reason: c.reason, darts: list });
   }, [target, push, s.time]);
 
-  const next = useCallback(() => { setFeedback(null); }, []);
+  const next = useCallback(() => setFeedback(null), []);
 
   // Für den Zeitablauf immer die aktuelle Eingabe nehmen
   const latest = useRef({ submit, darts });
@@ -45,14 +59,13 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
     done.current = false;
     setLeft(s.time);
     if (!s.time) return;
-    const start = Date.now();
+    deadline.current = Date.now() + s.time * 1000;
     const id = setInterval(() => {
-      const rest = s.time - (Date.now() - start) / 1000;
+      const rest = (deadline.current - Date.now()) / 1000;
       setLeft(Math.max(0, rest));
       if (rest <= 0) {
         clearInterval(id);
-        const { submit: go, darts: d } = latest.current;
-        go(d.length ? routeToText(d) : "");
+        latest.current.submit(latest.current.darts);
       }
     }, 100);
     return () => clearInterval(id);
@@ -61,9 +74,12 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
   // Richtig: nach kurzer Pause automatisch weiter
   useEffect(() => {
     if (!feedback?.ok) return;
-    const id = setTimeout(next, 1300);
+    const id = setTimeout(next, 1800);
     return () => clearTimeout(id);
   }, [feedback, next]);
+
+  const solution = useMemo(() => (feedback ? solutionFor(feedback.target, feedback.route) : null), [feedback]);
+  const solutionDarts = useMemo(() => (solution ? parseRoute(solution.route) : []), [solution]);
 
   if (!s.deck.length) {
     return (
@@ -77,60 +93,101 @@ export function CocardsView({ s, events, push, onUndo }: { s: CocardsSettings; e
     );
   }
 
-  const shown = feedback?.target ?? target ?? 0;
-  const pct = s.time ? (left / s.time) * 100 : 0;
+  const onThrow = (aim: Aim) => {
+    if (target === null || done.current) return;
+    const throws = darts.map((d) => d.t);
+    const landed = s.miss && onTrack(target, throws, aim.dart)
+      ? rollMiss(restAfter(target, throws), 3 - darts.length, aim, s.miss)
+      : null;
+    const t: Throw = { aim: aim.dart, hit: (landed ?? aim).dart };
+    const list = [...darts, { t, at: { x: (landed ?? aim).x, y: (landed ?? aim).y } }];
+    const rest = restAfter(target, list.map((d) => d.t));
+    if (soundsOn) soundDart();
+    if (landed) {
+      if (soundsOn) soundMiss();
+      deadline.current += MISS_BONUS * 1000;
+      setMiss({ key: Date.now(), aim: dartLabel(aim.dart), hit: landed.dart.segment ? dartLabel(landed.dart) : "Daneben", rest });
+    } else setMiss(null);
+    if (list.length >= 3 || rest <= 1) submit(list);
+    else setDarts(list);
+  };
+
+  const shownDarts = feedback?.darts ?? darts;
+  const checkout = feedback?.target ?? target ?? 0;
+  const rest = restAfter(checkout, shownDarts.map((d) => d.t));
+  // Ohne Restanzeige bleibt die Startzahl stehen, bis die Karte aufgelöst ist
+  const hidden = !!s.hideRest && !feedback;
+  const shownRest = hidden ? checkout : Math.max(rest, 0);
+  const lastMissed = !!darts.length && dartLabel(darts[darts.length - 1].t.aim) !== dartLabel(darts[darts.length - 1].t.hit);
 
   return (
-    <>
-      <Board>
-        <div className="flex items-center justify-between text-sm uppercase tracking-widest text-muted">
-          <span>Karte {Math.min(st.index + (feedback ? 0 : 1), s.deck.length)}/{s.deck.length}</span>
-          <span className="text-cyan">{st.right} richtig</span>
-        </div>
-        <div className="text-center font-display text-[min(16vh,28vw,9rem)] font-bold leading-none text-pink tabular">{shown}</div>
-        {s.time > 0 && (
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
-            <div className={cx("h-full rounded-full transition-[width] duration-100", left < 4 ? "bg-live" : "bg-cyan")} style={{ width: `${feedback ? 0 : pct}%` }} />
+    <div className="flex min-h-0 flex-1 flex-col gap-3 landscape:flex-row landscape:gap-5">
+      <div className="flex shrink-0 flex-col gap-3 portrait:h-44 portrait:justify-center portrait:sm:h-56 landscape:w-[38%] landscape:max-w-md landscape:overflow-y-auto">
+        {/* Bei der Auflösung macht die Zahl auf kleinen Bildschirmen Platz, damit das Board gleich groß bleibt */}
+        <div className={feedback ? "hidden lg:landscape:block" : ""}><Board>
+          <div className="flex items-center justify-between text-sm uppercase tracking-widest text-muted">
+            <span>Karte {Math.min(st.index + (feedback ? 0 : 1), s.deck.length)}/{s.deck.length}</span>
+            <span className="text-cyan">{st.right} richtig</span>
           </div>
-        )}
-        {!feedback && <div className="mt-2 text-center text-sm text-muted">Gib deinen Weg Dart für Dart ein. {s.time ? `${Math.ceil(left)} s` : ""}</div>}
-      </Board>
-      {feedback ? (
-        <div className="animate-pop flex min-h-0 flex-1 flex-col gap-3">
-          <div className={cx("rounded-2xl border p-4 text-center", feedback.ok ? "border-cyan/50 bg-cyan/10" : "border-live/50 bg-live/10")}>
-            <div className={cx("font-display text-4xl uppercase", feedback.ok ? "text-cyan" : "text-live")}>{feedback.ok ? "✓ Richtig" : "✗ Falsch"}</div>
-            {!feedback.ok && <div className="mt-1 text-white/80">{feedback.reason}</div>}
-            <dl className="mx-auto mt-3 grid max-w-sm grid-cols-2 gap-x-4 gap-y-1 text-left text-lg">
-              <dt className="text-muted">Dein Weg</dt><dd className="font-semibold tabular">{feedback.route || "–"}</dd>
-              <dt className="text-muted">Üblicher Weg</dt><dd className="font-semibold tabular text-pink">{feedback.standard}</dd>
+          <div className="flex items-center justify-center gap-6 landscape:flex-col landscape:gap-1">
+            <div className="text-center">
+              <div className="text-xs uppercase tracking-widest text-muted">{shownDarts.length && !hidden ? `Rest von ${checkout}` : "Checkout"}</div>
+              <div key={`${st.index}-${shownRest}`} data-testid="rest" className="animate-score font-display text-[min(13vh,20vw,6.5rem)] lg:landscape:text-[8rem] font-bold leading-none text-pink tabular">{shownRest}</div>
+            </div>
+            <div className="flex gap-2 landscape:mt-3">
+              {[0, 1, 2].map((i) => {
+                const d = shownDarts[i]?.t;
+                const missed = d && dartLabel(d.aim) !== dartLabel(d.hit);
+                return (
+                  <div key={i} className={cx("grid h-14 w-14 place-items-center rounded-xl border font-display text-xl font-semibold tabular", d ? (missed ? "border-live bg-live/15 text-live" : "border-cyan/50 bg-cyan/10") : "border-dashed border-line text-muted")}>
+                    {d ? (d.hit.segment ? dartLabel(d.hit) : "0") : i + 1}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {s.time > 0 && (
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
+              <div className={cx("h-full rounded-full transition-[width] duration-100", left < 4 ? "bg-live" : "bg-cyan")} style={{ width: `${feedback ? 0 : Math.min(100, (left / s.time) * 100)}%` }} />
+            </div>
+          )}
+        </Board></div>
+        {feedback && solution && (
+          <div data-testid="feedback" className={cx("animate-pop rounded-2xl border px-4 py-3 text-center", feedback.ok ? "border-cyan/50 bg-cyan/10" : "border-live/50 bg-live/10")}>
+            <div className={cx("font-display text-3xl uppercase", feedback.ok ? "text-cyan" : "text-live")}>{feedback.ok ? "✓ Gecheckt" : "✗ Falsch"} <span className="text-white">· {feedback.target}</span></div>
+            {!feedback.ok && <div className="text-white/80">{feedback.reason}</div>}
+            <dl className="mx-auto mt-2 grid w-fit grid-cols-[auto_auto] gap-x-4 text-left text-lg">
+              <dt className="text-muted">Dein Weg</dt><dd className="font-semibold tabular">{prettyRoute(feedback.route) || "–"}</dd>
+              <dt className="text-muted">{solution.missed ? `Üblich ab ${solution.rest}` : "Üblicher Weg"}</dt><dd className="font-semibold tabular text-cyan">{solution.route}</dd>
             </dl>
           </div>
-          <div className="mt-auto grid grid-cols-[1fr_2fr] gap-3">
-            <Button size="lg" onClick={() => { onUndo(); setFeedback(null); }}>↶ Nochmal</Button>
-            <Button variant="primary" size="lg" onClick={next}>Weiter</Button>
-          </div>
+        )}
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className="relative min-h-0 flex-1">
+          <ThrowBoard darts={shownDarts.map((d) => d.at)} onThrow={feedback ? undefined : onThrow} route={feedback && !feedback.ok ? solutionDarts : undefined} />
+          {miss && !feedback && (
+            <div key={miss.key} className={cx("pointer-events-none absolute inset-0 grid justify-items-center py-[12%]", (darts[darts.length - 1]?.at.y ?? 0) > 0 ? "items-end" : "items-start")}>
+              <div data-testid="miss" className="miss-flash rounded-2xl border-2 border-live bg-bg/90 px-6 py-3 text-center shadow-2xl">
+                <div className="font-display text-3xl font-bold uppercase text-live sm:text-4xl">Fehlwurf!</div>
+                <div className="text-lg"><b>{miss.hit}</b> statt {miss.aim}{!s.hideRest && <> · Rest <b className="text-pink">{miss.rest}</b></>}</div>
+              </div>
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <div className="min-h-0 flex-1">
-            <DartPad
-              darts={darts}
-              nextMult={target !== null && suggestDoubleNext(target, darts) ? 2 : 1}
-              onDart={(d) => {
-                if (target === null) return;
-                const nd = [...darts, d];
-                if (entryComplete(target, nd)) submit(routeToText(nd));
-                else setDarts(nd);
-              }}
-              onUndo={() => setDarts((x) => x.slice(0, -1))}
-            />
+        {feedback ? (
+          <div className="grid grid-cols-[1fr_2fr] gap-3">
+            <Button size="lg" className={BTN} onClick={() => { onUndo(); setFeedback(null); }}>↶ Nochmal</Button>
+            <Button variant="primary" size="lg" className={BTN} onClick={next}>Weiter</Button>
           </div>
-          <button className="rounded-xl border border-line bg-surface-2 py-2 text-muted active:bg-surface" onClick={() => submit(darts.length ? routeToText(darts) : "")}>
-            {darts.length ? "Fertig" : "Weiß ich nicht"}
-          </button>
-        </div>
-      )}
-    </>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Button size="lg" className={BTN} disabled={!darts.length || lastMissed} onClick={() => setDarts((x) => x.slice(0, -1))}>↶ Dart zurück</Button>
+            <Button size="lg" className={BTN} onClick={() => submit(darts)}>Weiß ich nicht</Button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -150,8 +207,8 @@ export function CocardsResult({ t }: { t: TrainingSession }) {
   const row = (r: CardResult) => (
     <div key={r.target} className="grid grid-cols-[3.5rem_1fr_1fr] items-baseline gap-2 py-2">
       <span className="font-display text-2xl tabular">{r.target}</span>
-      <span className={cx("tabular", r.ok ? "text-white" : "text-white/70")}>{r.route || (r.timeout ? "keine Antwort" : "–")}{!r.ok && r.route && <span className="block text-xs text-muted">{r.reason}</span>}</span>
-      <span className="tabular text-pink">{standardRoute(r.target)}</span>
+      <span className={cx("tabular", r.ok ? "text-white" : "text-white/70")}>{prettyRoute(r.route) || (r.timeout ? "keine Antwort" : "–")}{!r.ok && r.route && <span className="block text-xs text-muted">{r.reason}</span>}</span>
+      <span className="tabular text-pink">{standardRoute(r.target)}{solutionFor(r.target, r.route).missed && <span className="block text-xs text-muted">ab {solutionFor(r.target, r.route).rest}: {solutionFor(r.target, r.route).route}</span>}</span>
     </div>
   );
   return (

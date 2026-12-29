@@ -90,3 +90,30 @@ export function soundTon() {
   tone(c, 880, 0, 0.12, "triangle", 0.1);
   tone(c, 1174.66, 0.08, 0.2, "triangle", 0.1);
 }
+
+/** Dart steckt im Board: kurzer, dumpfer Schlag */
+export function soundDart() {
+  const c = ac();
+  if (!c) return;
+  const len = Math.floor(c.sampleRate * 0.07);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 900;
+  const g = c.createGain();
+  g.gain.value = 0.5;
+  src.connect(lp).connect(g).connect(c.destination);
+  src.start();
+  tone(c, 140, 0, 0.09, "sine", 0.25);
+}
+
+export function soundMiss() {
+  const c = ac();
+  if (!c) return;
+  tone(c, 311, 0.05, 0.16, "triangle", 0.14);
+  tone(c, 233, 0.2, 0.28, "triangle", 0.14);
+}

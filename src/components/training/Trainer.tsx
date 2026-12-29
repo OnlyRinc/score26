@@ -9,7 +9,7 @@ import { SectionTitle, startHref, type Who } from "./shared";
 
 const MORE: Record<string, string> = {
   aimcheck: "Finde heraus, wohin du bei deiner Streuung zielen solltest: T20, T19 oder Richtung Bull.",
-  cocards: "Lerne die 2- und 3-Dart-Checkout-Wege wie mit Karteikarten. Falsche Karten wiederholst du gezielt.",
+  cocards: "Lerne die Checkout-Wege am Dartboard: Zahl sehen, Felder antippen, auschecken. Mit Fehlwürfen wie im echten Spiel. Falsche Karten wiederholst du gezielt.",
 };
 
 export function TrainerView({ who, trainings }: { who: Who | null; trainings: TrainingSession[] }) {

@@ -45,7 +45,7 @@ export const EXTRA_INFO: Record<ExtraGame, { name: string; short: string; desc: 
   c201: { name: "201 Challenge", short: "201", desc: "201 mit Doppel-Out in so wenig Darts wie möglich." },
   countup: { name: "Count-Up", short: "CU", desc: "8 Aufnahmen, jeder Punkt zählt. Maximal 1.440." },
   aimcheck: { name: "Ziel-Check", short: "🎯", desc: "Wirf auf ein Feld deiner Wahl und tippe an, wo jeder Dart steckt. Danach zeigt die App, ob du besser auf T20 oder T19 zielst." },
-  cocards: { name: "Checkout-Trainer", short: "CT", desc: "Eine Zahl erscheint, du gibst deinen Weg Dart für Dart ein. Falsche Karten kannst du danach gezielt wiederholen." },
+  cocards: { name: "Checkout-Trainer", short: "CT", desc: "Eine Zahl erscheint, du wirfst deinen Weg per Tippen aufs Board. Ab und zu geht ein Dart daneben und du checkst den neuen Rest." },
 };
 
 export function extraDefaults(game: ExtraGame): ExtraSettings {
@@ -61,7 +61,7 @@ export function extraDefaults(game: ExtraGame): ExtraSettings {
     case "c201": return { game, s: { start: 201 } };
     case "countup": return { game, s: { visits: 8 } };
     case "aimcheck": return { game, s: { darts: 50, target: "T20" } };
-    case "cocards": return { game, s: { mode: 2, cards: 20, time: 15, source: "all", deck: [] } };
+    case "cocards": return { game, s: { mode: 2, cards: 20, time: 30, source: "all", miss: 30, deck: [] } };
   }
 }
 
