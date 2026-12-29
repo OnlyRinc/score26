@@ -263,7 +263,9 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
   const trainings = useStore((s) => s.trainings);
   const createTraining = useStore((s) => s.createTraining);
   const summary = summarize(t.settings, t.events);
-  const best = personalBest(trainings, t);
+  // Ein Stapel aus eigenen Schwächen ist jedes Mal anders schwer, ein Bestwert wäre irreführend
+  const comparable = t.settings.game !== "cocards" || t.settings.s.source === "all";
+  const best = comparable ? personalBest(trainings, t) : null;
   const better = !best || (summary.higherIsBetter ? summary.score > best.score : summary.score < best.score);
   const hasHistory = !!best;
   const again = () => {
@@ -279,7 +281,7 @@ function Result({ t, onUndo }: { t: TrainingSession; onUndo: () => void }) {
         <div className="my-4 font-display text-6xl font-bold text-pink sm:text-7xl">{summary.scoreLabel}</div>
         {better && hasHistory && <div className="mb-2 inline-block rounded-full bg-cyan/20 px-4 py-1 font-display text-xl uppercase text-cyan">Neuer Bestwert!</div>}
         {!better && best && <div className="mb-2 text-muted">Dein Bestwert: <span className="text-white">{best.label}</span></div>}
-        {!hasHistory && <div className="mb-2 text-muted">Erstes Training mit diesen Einstellungen</div>}
+        {comparable && !hasHistory && <div className="mb-2 text-muted">Erstes Training mit diesen Einstellungen</div>}
         {t.settings.game === "aimcheck" && (
           <Card className="mt-4"><AimHeatmap points={t.events.map((e) => ({ x: e.x ?? 0, y: e.y ?? 0 }))} target={t.settings.s.target} /></Card>
         )}

@@ -7,7 +7,8 @@ import {
   GAME_INFO, RING_LABEL, defaultSettings, type Ring, type TrainingGame, type TrainingSettings,
 } from "@/lib/training/training";
 import { ExtraSettingsEditor } from "@/components/training/ExtraSettings";
-import { cocardsWrongFor, prepareSettings } from "@/lib/training/history";
+import { cocardsStatsFor, prepareSettings } from "@/lib/training/history";
+import type { CardStat } from "@/lib/training/cocards";
 import { Button, Card, Loading, Page, PageHeader, Segmented, Stepper, cx, inputCls } from "@/components/ui";
 
 export default function NewTrainingPage() {
@@ -26,8 +27,9 @@ function NewTraining() {
   const createTraining = useStore((s) => s.createTraining);
   const [settings, setSettings] = useState<TrainingSettings>(() => {
     const d = defaultSettings(game);
-    // Direkt aus dem Trainer-Reiter: nur die falschen Karten
-    return d.game === "cocards" && params.get("src") === "wrong" ? { game: "cocards", s: { ...d.s, source: "wrong" } } : d;
+    // Aus dem Trainer-Reiter oder einer Empfehlung: Schwächen aus allen Wegen
+    if (d.game !== "cocards" || !params.get("src")) return d;
+    return { game: "cocards", s: { ...d.s, mode: 0, source: params.get("src") === "wrong" ? "wrong" : "smart" } };
   });
   const [playerId, setPlayerId] = useState<string | undefined>(qPlayer ?? (qGuest ? undefined : lastName?.playerId));
   const [guest, setGuest] = useState(qGuest ?? (!qPlayer && lastName && !lastName.playerId ? lastName.playerName : ""));
@@ -63,7 +65,7 @@ function NewTraining() {
         </Card>
         <Card>
           <h2 className="mb-3 font-display text-xl uppercase tracking-wide">Einstellungen</h2>
-          <SettingsEditor value={settings} onChange={setSettings} wrongCount={settings.game === "cocards" && name ? cocardsWrongFor(useStore.getState().trainings, playerId, name).length : undefined} />
+          <SettingsEditor value={settings} onChange={setSettings} cardStats={settings.game === "cocards" && name ? cocardsStatsFor(useStore.getState().trainings, playerId, name) : undefined} />
         </Card>
       </div>
       <div className="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-bg/90 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
@@ -84,7 +86,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 const SEGMENTS = [...Array.from({ length: 20 }, (_, i) => 20 - i), 25];
 
-function SettingsEditor({ value: t, onChange, wrongCount }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void; wrongCount?: number }) {
+function SettingsEditor({ value: t, onChange, cardStats }: { value: TrainingSettings; onChange: (t: TrainingSettings) => void; cardStats?: CardStat[] }) {
   switch (t.game) {
     case "c121": {
       const s = t.s;
@@ -155,6 +157,6 @@ function SettingsEditor({ value: t, onChange, wrongCount }: { value: TrainingSet
       return <Row label="Aufnahmen"><Segmented value={s.visits} options={[10, 20, 30, 50].map((v) => ({ value: v, label: String(v) }))} onChange={(visits) => onChange({ game: "scoring", s: { visits } })} /></Row>;
     }
     default:
-      return <ExtraSettingsEditor value={t} onChange={onChange} wrongCount={wrongCount} />;
+      return <ExtraSettingsEditor value={t} onChange={onChange} cardStats={cardStats} />;
   }
 }

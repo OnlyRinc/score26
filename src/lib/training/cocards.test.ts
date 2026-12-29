@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ROUTES, buildDeck, cardPool, cocardsLabel, checkRoute, computeCocards, lastWrongCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
-  type CocardsSettings,
+  STANDARD_ROUTES, buildDeck, cardPool, cocardsLabel, checkRoute, computeCocards, cardStats, weakCards, checkThrows, onTrack, parseRoute, parseThrows, routeToText, solutionFor, standardRoute, throwsToText,
+  type CardStat, type CocardsSettings,
 } from "./cocards";
 import { summarize } from "./training";
 
 const base: CocardsSettings = { mode: 2, cards: 0, time: 0, source: "all", deck: [] };
+const stat = (target: number, wrong: number, streak = 0, lastAt = 0): CardStat => ({ target, seen: wrong + streak, wrong, streak, lastAt });
 const route = (t: string) => parseRoute(t);
 
 describe("Kartenstapel", () => {
@@ -36,8 +37,34 @@ describe("Kartenstapel", () => {
     expect(buildDeck(base, []).length).toBe(cardPool(2).length);
   });
   it("Nur Falsche: nur Zahlen aus dem Modus", () => {
-    const d = buildDeck({ ...base, source: "wrong" }, [60, 121, 77]);
-    expect(d.sort()).toEqual([60, 77]);
+    const d = buildDeck({ ...base, source: "wrong" }, [60, 121, 77, 27].map((n) => stat(n, 1)));
+    expect(d.sort()).toEqual([27, 60, 77]);
+  });
+  it("Für dich ohne Lernstand: voller Stapel aus neuen Zahlen", () => {
+    const d = buildDeck({ ...base, source: "smart", cards: 20 }, []);
+    expect(new Set(d).size).toBe(20);
+  });
+  it("Für dich: höchstens 60 % Schwächen, dazu Auffrischen und Neues", () => {
+    const weak = cardPool(2).slice(0, 30).map((n) => stat(n, 1));
+    const known = cardPool(2).slice(30, 40).map((n, i) => stat(n, 0, 2, i));
+    const d = buildDeck({ ...base, source: "smart", cards: 20 }, [...weak, ...known]);
+    expect(new Set(d).size).toBe(20);
+    expect(d.filter((n) => weak.some((w) => w.target === n)).length).toBe(12);
+    const refreshed = d.filter((n) => known.some((w) => w.target === n)).sort((a, b) => a - b);
+    expect(refreshed).toEqual(known.slice(0, 2).map((k) => k.target)); // die ältesten zuerst
+  });
+  it("Für dich: wenige Schwächen sind alle dabei", () => {
+    const d = buildDeck({ ...base, source: "smart", cards: 10 }, [stat(60, 3), stat(27, 1), stat(121, 5)]);
+    expect(d).toEqual(expect.arrayContaining([60, 27]));
+    expect(d).not.toContain(121);
+    expect(d.length).toBe(10);
+  });
+  it("Für dich mit allen Karten: jede Zahl genau einmal", () => {
+    const all = cardPool(2).map((n, i) => stat(n, i % 2, i % 2 ? 0 : 2));
+    const d = buildDeck({ ...base, source: "smart" }, all);
+    expect(d.sort((a, b) => a - b)).toEqual(cardPool(2));
+    // auch wenn schon alles geübt ist, wird der Stapel voll
+    expect(buildDeck({ ...base, source: "smart", cards: 30 }, all.map((c) => ({ ...c, wrong: 1, streak: 0 }))).length).toBe(30);
   });
 });
 
@@ -70,12 +97,24 @@ describe("Spielstand und Karteikasten", () => {
     expect(st.results[1]).toMatchObject({ target: 81, ok: false, timeout: true });
     expect(summarize({ game: "cocards", s }, ev).scoreLabel).toBe("1/3 richtig");
   });
-  it("merkt sich die letzte Antwort pro Zahl", () => {
-    const sessions = [
-      { settings: { game: "cocards", s }, events: ev, createdAt: 1 },
-      { settings: { game: "cocards", s: { ...s, deck: [81] } }, events: [{ v: 1, r: "T19 D12" }], createdAt: 2 },
-    ];
-    expect(lastWrongCards(sessions)).toEqual([60]);
+  const play = (at: number, deck: number[], routes: string[]) => ({ settings: { game: "cocards", s: { ...base, deck } }, events: routes.map((r) => ({ v: 0, r })), createdAt: at });
+  const weakOf = (l: ReturnType<typeof play>[]) => weakCards(cardStats(l)).map((c) => c.target);
+  it("Schwäche verschwindet erst nach zwei richtigen Trainings hintereinander", () => {
+    const one = play(1, [81], [""]), ok = (at: number) => play(at, [81], ["T19 D12"]);
+    expect(weakOf([one])).toEqual([81]);
+    expect(weakOf([ok(2), one])).toEqual([81]); // Reihenfolge nach Zeit, nicht nach Liste
+    expect(weakOf([one, ok(2), ok(3)])).toEqual([]);
+    expect(weakOf([one, ok(2), play(3, [81], [""]), ok(4)])).toEqual([81]);
+  });
+  it("immer richtig ist keine Schwäche, die schlimmsten stehen vorne", () => {
+    expect(weakOf([play(1, [100, 81, 60], ["T20 D20", "", ""]), play(2, [60], [""])])).toEqual([60, 81]);
+  });
+  it("falsch nach Fehlwurf: gemerkt wird der neue Rest, nicht die Startzahl", () => {
+    expect(weakOf([play(1, [41], ["9>14 7 D16"])])).toEqual([27]);
+    expect(weakOf([play(1, [41], ["9>14"])])).toEqual([27]);
+    expect(cardStats([play(1, [41], ["9>14 7 D10"])]).map((c) => [c.target, c.wrong])).toEqual([[41, 0], [27, 0]]);
+    // Rest 16 ist ein einzelnes Doppel und zählt für die Startzahl
+    expect(weakOf([play(1, [41], ["9 D16>16 16"])])).toEqual([41]);
   });
 });
 

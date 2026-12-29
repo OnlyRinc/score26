@@ -61,7 +61,7 @@ export function extraDefaults(game: ExtraGame): ExtraSettings {
     case "c201": return { game, s: { start: 201 } };
     case "countup": return { game, s: { visits: 8 } };
     case "aimcheck": return { game, s: { darts: 50, target: "T20" } };
-    case "cocards": return { game, s: { mode: 2, cards: 20, time: 30, source: "all", miss: 30, deck: [] } };
+    case "cocards": return { game, s: { mode: 2, cards: 20, time: 30, source: "smart", miss: 30, deck: [] } };
   }
 }
 

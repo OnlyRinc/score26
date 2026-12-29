@@ -2,6 +2,7 @@
 // damit jede Empfehlung erklären kann, warum sie kommt.
 import type { PlayerStats } from "../game";
 import type { PlanItem, TrainingSession } from "../store/types";
+import { cardStats, weakCards } from "./cocards";
 import { GAME_INFO, settingsLabel, summarize, type TrainingGame } from "./training";
 
 // ---------- Datum ----------
@@ -71,6 +72,8 @@ const ALTERNATIVE: Record<TrainingGame, TrainingGame> = {
 };
 
 export const MIN_DARTS_FOR_STATS = 90;
+/** Ab so vielen Checkout-Schwächen empfiehlt die App den Checkout-Trainer */
+export const MIN_WEAK_CARDS = 3;
 
 export interface CoachInput {
   today: string;
@@ -115,6 +118,12 @@ export function recommend({ today, stats, trainings, plans }: CoachInput): Recom
     out.push({ id: "comeback", game: "scoring", minutes: 15, title: "Kurz wieder einsteigen", reason: `Dein letztes Training ist ${d} Tage her. Lieber 15 Minuten als gar nicht.` });
   }
 
+  // Checkout-Zahlen, die der Spieler im Checkout-Trainer oft falsch hat
+  const weak = weakCards(cardStats(trainings));
+  if (weak.length >= MIN_WEAK_CARDS) {
+    out.push({ id: "weak-checkouts", game: "cocards", minutes: 10, title: "Deine Checkout-Schwächen", reason: `${weak.length} Zahlen sitzen noch nicht, zum Beispiel ${weak.slice(0, 3).map((c) => c.target).join(", ")}. Der Checkout-Trainer baut daraus dein nächstes Training.` });
+  }
+
   // Aus den Match-Statistiken
   if (stats && stats.darts >= MIN_DARTS_FOR_STATS) {
     if (stats.dartsAtDouble >= 10 && stats.checkoutRate < 0.25) {
@@ -133,6 +142,8 @@ export function recommend({ today, stats, trainings, plans }: CoachInput): Recom
   // Stagnation: Bestwert seit 3 Wochen nicht verbessert, mindestens 3 Versuche seitdem
   const groups = new Map<string, TrainingSession[]>();
   for (const t of finished) {
+    // Stapel aus Schwächen sind absichtlich schwer, ihre Quote sagt nichts über Stillstand
+    if (t.settings.game === "cocards" && t.settings.s.source !== "all") continue;
     const k = `${t.settings.game}|${settingsLabel(t.settings)}`;
     groups.set(k, [...(groups.get(k) ?? []), t]);
   }

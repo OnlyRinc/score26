@@ -1,6 +1,6 @@
 import type { TrainingSession } from "@/lib/store/types";
 import { randomCheckoutTargets, settingsLabel, summarize, type TrainingGame, type TrainingSettings } from "./training";
-import { buildDeck, lastWrongCards } from "./cocards";
+import { buildDeck, cardStats } from "./cocards";
 
 /** Bestwert eines Spielers (oder aller) für ein Spiel mit gleichen Einstellungen. */
 export function personalBest(trainings: Record<string, TrainingSession>, ref: TrainingSession, excludeSelf = true) {
@@ -23,16 +23,16 @@ export function sessionsFor(trainings: Record<string, TrainingSession>, game?: T
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Checkout-Karteikarten: Zahlen, die dieser Spieler zuletzt falsch beantwortet hat */
-export function cocardsWrongFor(trainings: Record<string, TrainingSession>, playerId: string | undefined, playerName: string) {
+/** Checkout-Trainer: Lernstand dieses Spielers pro Zahl */
+export function cocardsStatsFor(trainings: Record<string, TrainingSession>, playerId: string | undefined, playerName: string) {
   const who = playerId ?? playerName;
-  return lastWrongCards(Object.values(trainings).filter((t) => (t.playerId ?? t.playerName) === who));
+  return cardStats(Object.values(trainings).filter((t) => (t.playerId ?? t.playerName) === who));
 }
 
 /** Legt beim Start die Reihenfolge fest (Checkout-Training: Ziele, Karteikarten: Kartenstapel) */
 export function prepareSettings(s: TrainingSettings, trainings: Record<string, TrainingSession>, playerId: string | undefined, playerName: string): TrainingSettings {
   if (s.game === "checkout") return { game: "checkout", s: { ...s.s, targets: randomCheckoutTargets(s.s.min, s.s.max, s.s.rounds) } };
-  if (s.game === "cocards") return { game: "cocards", s: { ...s.s, deck: buildDeck(s.s, cocardsWrongFor(trainings, playerId, playerName)) } };
+  if (s.game === "cocards") return { game: "cocards", s: { ...s.s, deck: buildDeck(s.s, cocardsStatsFor(trainings, playerId, playerName)) } };
   return s;
 }
 
